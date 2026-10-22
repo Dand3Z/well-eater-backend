@@ -1,0 +1,61 @@
+name: Backend CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test (Java 17 / MySQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: pom.xml
+
+      - name: Check Docker availability
+        run: docker info
+
+      # Testcontainers creates an isolated MySQL and generates JWT keys in tests.
+      # No Compose, .env.local, or production secrets are used.
+      - name: Build and run tests
+        run: sh ./mvnw --batch-mode --no-transfer-progress clean verify
+
+      - name: Upload test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports-${{ github.run_attempt }}
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload application JAR
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar-${{ github.run_attempt }}
+          path: target/*.jar
+          if-no-files-found: error
+          retention-days: 7

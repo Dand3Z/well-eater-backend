@@ -87,3 +87,15 @@ Obecne testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego 
 - Connection refused: sprawdź `docker compose --env-file .env.local ps` i logi `docker compose --env-file .env.local logs db`.
 - Brak placeholdera klucza/bazy: użyj skryptu startowego lub ustaw komplet zmiennych w IDE.
 - Błąd Flyway/validate: zachowaj log i sprawdź zgodność bazy; nie usuwaj migracji ani danych jako automatycznej naprawy.
+
+## CI backendu (GitHub Actions)
+
+Workflow `.github/workflows/backend-ci.yml` uruchamia się przy każdym pushu, pull requeście i ręcznie przez Actions → Backend CI → Run workflow. Używa Ubuntu 24.04, JDK 17 Temurin i Maven Wrappera. Wynik checka ma nazwę `Build and test (Java 17 / MySQL)`.
+
+Polecenie `sh ./mvnw --batch-mode --no-transfer-progress clean verify` kompiluje kod, wykonuje testy i buduje JAR. Testcontainers uruchamia własny MySQL, Flyway wykonuje migracje, Hibernate waliduje schemat. Nie trzeba konfigurować sekretów GitHub ani uruchamiać bazy przez Compose. Brak Dockera, błąd migracji, testu lub builda kończy job niepowodzeniem. Kolejny commit anuluje wcześniejszy przebieg dla tej samej gałęzi/PR.
+
+Raporty Surefire/Failsafe są dostępne w Artifacts danego przebiegu przez 14 dni, także po błędzie testów, jeśli raporty zdążyły powstać. Po sukcesie dostępny jest też JAR przez 7 dni. Nie jest on automatycznie wdrażany.
+
+**Blokowanie merge wymaga ustawienia na GitHubie.** Sam plik workflow zgłasza wynik, ale nie włącza ochrony gałęzi. Po pierwszym przebiegu w Settings → Rules → Rulesets (lub Branches → Branch protection) dla gałęzi docelowej włącz wymaganie pull requestu i przejścia status checks, a jako wymagany wybierz `Build and test (Java 17 / MySQL)`. Ogranicz możliwość pomijania reguł, jeśli blokada ma dotyczyć także administratora. Zapisanie ustawień i sprawdzenie blokady na nieudanym PR domyka konfigurację po stronie GitHuba.
+
+Podstawa konfiguracji: [GitHub — Java with Maven](https://docs.github.com/en/actions/tutorials/build-and-test-code/java-with-maven).
