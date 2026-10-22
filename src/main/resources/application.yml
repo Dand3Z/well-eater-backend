@@ -10,9 +10,9 @@ spring:
   application:
     name: well-eater-backend
   datasource:
-    url: jdbc:mysql://${WELL_EATER_DATABASE_HOST:localhost}:${WELL_EATER_DATABASE_PORT:3306}/${WELL_EATER_DATABASE:well_eater}
-    username: ${WELL_EATER_DATABASE_USER:root}
-    password: ${WELL_EATER_DATABASE_PASSWORD:rootroot}
+    url: jdbc:mysql://${WELL_EATER_DATABASE_HOST}:${WELL_EATER_DATABASE_PORT}/${WELL_EATER_DATABASE}
+    username: ${WELL_EATER_DATABASE_USER}
+    password: ${WELL_EATER_DATABASE_PASSWORD}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
@@ -28,4 +28,4 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
 jwt:
   expiration-time: 43200000 # 12 hours
-  public-key: MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEh+rjdJXaMWbLxGCAjCiyahNjRr72VQQeIUVKMGRbUpwATSr6zYxBQlkIWskdmFgRkvGNp89Z/zmKF6ncch7v6w
+  public-key: ${WELL_EATER_JWT_PUBLIC_KEY}

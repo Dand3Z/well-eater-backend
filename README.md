@@ -1,15 +1,89 @@
-# well-eater-backend
-Calorie counting app
+# Well Eater — backend
 
-#### Prerequisities:
-- JDK 17 
-- Maven 3.8.4
-- MySQL database with jdbc
+Java 17, Spring Boot, MySQL i Flyway. Frontend jest w osobnym repozytorium `well-eater-frontend`.
 
-#### Enviroment variables:
-- application port, default: 8080
-- database host, default: localhost
-- database port, default: 3306
-- database schema name, default: well_eater
-- database user name, default: root
-- database user password, default: root
+## Wymagania
+
+- JDK 17 (`java -version`).
+- Docker z działającym silnikiem i Compose v2 (`docker compose version`).
+- macOS/Linux: OpenSSL i powłoka POSIX sh.
+- Windows: PowerShell **7.2 lub nowszy** (`pwsh --version`), nie wbudowany Windows PowerShell 5.1. Skrypt Windows generuje klucze przez .NET, bez OpenSSL.
+- Dostęp do Maven Central przy pierwszym uruchomieniu. Maven pobiera dołączony wrapper; osobna instalacja Maven nie jest wymagana.
+
+## Pierwsze uruchomienie
+
+### macOS / Linux
+
+W katalogu backendu wykonaj:
+
+```sh
+sh scripts/setup-local.sh
+docker compose --env-file .env.local up -d --wait
+sh scripts/run-local.sh
+```
+
+Setup tworzy prywatny `.env.local` oraz unikalną lokalną parę EC P-256 dla JWT. Nie nadpisuje istniejącego pliku. Nigdy nie commituj tego pliku. Skrypt startowy ładuje go i aktywuje profil `local`; Spring sam nie wczytuje plików dotenv. Plik jest wykonywany jako konfiguracja powłoki — edytuj wyłącznie własną zaufaną kopię, wartości ze spacjami ujmuj w apostrofy.
+
+### Windows (PowerShell 7.2+)
+
+Uruchom Docker Desktop w trybie kontenerów Linux, otwórz `pwsh` i przejdź do katalogu backendu:
+
+```powershell
+.\scripts\setup-local.ps1
+docker compose --env-file .env.local up -d --wait
+.\scripts\run-local.ps1
+```
+
+Skrypty nie wymagają Git Bash, WSL ani OpenSSL. Setup zachowuje istniejący `.env.local`; nowy plik zawiera parę EC P-256 w takich samych formatach jak wersja Unix. Runner używa `mvnw.cmd`, ustawia profil local i przy zakończeniu przywraca wcześniejsze zmienne procesu. Nie wypisuje kluczy. Przechowuj plik w prywatnym katalogu użytkownika.
+
+Jeżeli polityka uruchamiania blokuje własne lokalne skrypty, możesz dla bieżącej sesji użyć `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`. Polityka organizacji ma pierwszeństwo. Nie zmieniaj ustawień całego systemu.
+
+W env używaj `NAME=value`, komentarzy w osobnych liniach i opcjonalnych pojedynczych lub podwójnych cudzysłowów wokół całej wartości. Bez interpolacji zmiennych, escape sequences ani komentarzy po wartości. To wspólny, prosty podzbiór składni obu runnerów i Compose. Nie zmieniaj istniejącego pliku wyłącznie z powodu zmiany systemu.
+
+Kolejne uruchomienia: ponów komendę Compose i `run-local.ps1`. Zatrzymanie backendu: Ctrl+C; bazy: `docker compose --env-file .env.local down` (bez `-v`).
+
+## Adres aplikacji
+
+Backend słucha domyślnie na `http://localhost:8080`. Flyway tworzy schemat przy starcie, Hibernate go waliduje. Poczekaj na komunikat `Started WellEaterApplication`, potem uruchom frontend według jego README.
+
+## Sprawdzenie działania
+
+```sh
+curl --fail 'http://localhost:8080/api/user/food/search/by-text?text=jogurt&page=0&size=10'
+```
+
+Oczekiwane: 200 i paginowana odpowiedź JSON. Na świeżej bazie lista może być pusta. Zarejestruj konto w UI, zaloguj się i dodaj produkt w „Moje Produkty”. Rejestracja tworzy zwykłego użytkownika, nie administratora.
+
+## Kolejne uruchomienia i zatrzymanie
+
+Ponów `docker compose --env-file .env.local up -d --wait` i `sh scripts/run-local.sh`. Backend zatrzymujesz Ctrl+C. Bazę zatrzymujesz przez `docker compose --env-file .env.local down`; dane pozostają w wolumenie. Nie dodawaj `-v`, jeśli chcesz zachować dane. Zmiana hasła w env nie zmienia hasła użytkownika w istniejącym wolumenie MySQL.
+
+## Konfiguracja
+
+`.env.example` opisuje zmienne lokalne: host/port/nazwa/użytkownik/hasło bazy oraz port aplikacji. Setup dodaje `WELL_EATER_JWT_PRIVATE_KEY` (Base64 DER PKCS#8) i `WELL_EATER_JWT_PUBLIC_KEY` (Base64 DER X.509). To para kluczy do ES256, a nie dowolne hasło tekstowe. Nie zmieniaj jednego klucza bez drugiego; zmiana pary unieważnia istniejące tokeny.
+
+Port 3306 jest zajęty: ustaw inny `WELL_EATER_DATABASE_PORT` w `.env.local`, ponów Compose i start aplikacji. Compose udostępnia bazę wyłącznie na loopback. Host bazy dla backendu uruchamianego na komputerze to `localhost`.
+
+Poza profilem local wymagane są jawne zmienne bazy oraz obydwa klucze JWT. Port aplikacji domyślnie 8080. Danych i kluczy lokalnych nie stosuj na produkcji. Przy starcie z IDE ustaw profil local i przekaż zmienne z `.env.local` przez konfigurację uruchomienia — sam plik nie wystarczy.
+
+## Build i testy
+
+```sh
+./mvnw -DskipTests package
+./mvnw test
+```
+
+Na Windowsie odpowiednikami są `.\mvnw.cmd -DskipTests package` i `.\mvnw.cmd test`. Do sprawdzenia API w PowerShellu użyj `curl.exe` zamiast ewentualnego aliasu `curl`.
+
+Testy aktywują profil `test` przez Surefire. Wymagają działającego Dockera (na Windows Docker Desktop w trybie kontenerów Linux). Testcontainers sam uruchamia jednorazowy MySQL 8.0 na losowym porcie i usuwa go po testach. Nie uruchamiaj Compose ani skryptu run-local na potrzeby testów. Pierwszy przebieg pobiera zależności i obrazy MySQL oraz Ryuk.
+
+Testy nie wczytują `.env.local` i nie korzystają z lokalnej ani produkcyjnej bazy. Adres i hasło dostarcza kontener, para kluczy JWT powstaje w pamięci JVM. Brak Dockera oznacza błąd testów, a nie ich pominięcie. Flyway wykonuje rzeczywiste migracje; Hibernate używa `validate`, nigdy nie tworzy schematu za migracje. Profil testowy znajduje się wyłącznie w `src/test/resources`, poza artefaktem aplikacji.
+
+Obecne testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego dnia oraz podpis/weryfikację JWT. Ochronę transakcji, współbieżność i aktualizacje schematu wprowadzane przez kolejne taski należy testować w tych taskach. Wzorzec użycia kontenera: [dokumentacja Testcontainers MySQL](https://java.testcontainers.org/modules/databases/mysql/).
+
+## Problemy
+
+- Docker niedostępny: uruchom silnik Docker i sprawdź `docker info`.
+- Connection refused: sprawdź `docker compose --env-file .env.local ps` i logi `docker compose --env-file .env.local logs db`.
+- Brak placeholdera klucza/bazy: użyj skryptu startowego lub ustaw komplet zmiennych w IDE.
+- Błąd Flyway/validate: zachowaj log i sprawdź zgodność bazy; nie usuwaj migracji ani danych jako automatycznej naprawy.

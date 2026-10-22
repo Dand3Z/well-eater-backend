@@ -1,0 +1,19 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ${WELL_EATER_DATABASE:-well_eater}
+      MYSQL_USER: ${WELL_EATER_DATABASE_USER:-well_eater}
+      MYSQL_PASSWORD: ${WELL_EATER_DATABASE_PASSWORD:-local-well-eater}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports:
+      - "127.0.0.1:${WELL_EATER_DATABASE_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  mysql-data:

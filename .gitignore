@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Local credentials and generated keys
+.env
+.env.local
+*.pem
+.DS_Store
