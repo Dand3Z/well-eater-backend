@@ -5,28 +5,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.User;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mysql.MySQLContainer;
 import pl.well_eater.dto.DietDayDTO;
 import pl.well_eater.model.MealType;
 import pl.well_eater.request.CreateDietDayRequest;
 import pl.well_eater.security.service.JwtService;
 import pl.well_eater.service.DietDayFacade;
 
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.spec.ECGenParameterSpec;
 import java.time.LocalDate;
-import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -37,26 +25,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Testcontainers
-class WellEaterApplicationTests {
-    @Container
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
-            .withDatabaseName("well_eater_test");
-    private static final KeyPair JWT_KEYS = generateKeys();
-
-    @DynamicPropertySource
-    static void configure(DynamicPropertyRegistry properties) {
-        properties.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        properties.add("spring.datasource.username", MYSQL::getUsername);
-        properties.add("spring.datasource.password", MYSQL::getPassword);
-        properties.add("jwt.public-key", () -> Base64.getEncoder().encodeToString(JWT_KEYS.getPublic().getEncoded()));
-        properties.add("WELL_EATER_JWT_PRIVATE_KEY", () -> Base64.getEncoder().encodeToString(JWT_KEYS.getPrivate().getEncoded()));
-    }
-
+class WellEaterApplicationTests extends IntegrationTest {
     @Autowired Flyway flyway;
-    @Autowired JdbcTemplate jdbc;
     @Autowired DietDayFacade diary;
     @Autowired JwtService jwt;
     @Autowired MockMvc mvc;
@@ -154,15 +124,5 @@ class WellEaterApplicationTests {
         Long macroId = jdbc.queryForObject("select max(id) from macronutrients", Long.class);
         jdbc.update("insert into foods (name, category, type, unit, added_by, macronutrients_id) values ('Jogurt', 'MILK', 'SIMPLE_PRODUCT', 'G', ?, ?)", addedBy, macroId);
         return jdbc.queryForObject("select max(id) from foods", Long.class);
-    }
-
-    private static KeyPair generateKeys() {
-        try {
-            var generator = KeyPairGenerator.getInstance("EC");
-            generator.initialize(new ECGenParameterSpec("secp256r1"));
-            return generator.generateKeyPair();
-        } catch (Exception exception) {
-            throw new IllegalStateException("Cannot generate test JWT keys", exception);
-        }
     }
 }
