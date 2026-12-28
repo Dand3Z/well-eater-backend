@@ -101,3 +101,11 @@ Raporty Surefire/Failsafe są dostępne w Artifacts danego przebiegu przez 14 dn
 **Blokowanie merge wymaga ustawienia na GitHubie.** Sam plik workflow zgłasza wynik, ale nie włącza ochrony gałęzi. Po pierwszym przebiegu w Settings → Rules → Rulesets (lub Branches → Branch protection) dla gałęzi docelowej włącz wymaganie pull requestu i przejścia status checks, a jako wymagany wybierz `Build and test (Java 17 / MySQL)`. Ogranicz możliwość pomijania reguł, jeśli blokada ma dotyczyć także administratora. Zapisanie ustawień i sprawdzenie blokady na nieudanym PR domyka konfigurację po stronie GitHuba.
 
 Podstawa konfiguracji: [GitHub — Java with Maven](https://docs.github.com/en/actions/tutorials/build-and-test-code/java-with-maven).
+
+## Aktualizacje zależności (Dependabot)
+
+[dependabot.yml](.github/dependabot.yml) co poniedziałek tworzy na gałąź `WELL-EATER_2_0_DEV` najwyżej dwa pull requesty: jeden z drobnymi aktualizacjami bibliotek (minor i patch), drugi z aktualizacjami GitHub Actions. Scalaj je dopiero po przejściu CI.
+
+GitHub czyta ten plik **tylko z domyślnej gałęzi** (`master`), więc zmiany w nim muszą trafić także tam. Po scaleniu wersji 2.0 do `master` usuń oba wpisy `target-branch`.
+
+Duże aktualizacje (major) są pomijane, bo wymagają zmian w kodzie i mają osobne zadania. Z tego samego powodu pomijane jest JJWT 0.12+. Dependabot nie pilnuje wersji `tomcat.version` i `jackson-bom.version` w `pom.xml`: nadpisują one wersje ze Spring Boota i trzeba je sprawdzać ręcznie.

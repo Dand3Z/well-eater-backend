@@ -1,0 +1,35 @@
+# GitHub reads this file only from the default branch (master).
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    target-branch: WELL-EATER_2_0_DEV
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Major upgrades are separate, planned tasks (e.g. Spring Boot 4).
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # JJWT 0.12 changes the API; remove this entry after the planned migration (T17).
+      - dependency-name: 'io.jsonwebtoken:*'
+        update-types: ['version-update:semver-minor']
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: WELL-EATER_2_0_DEV
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Warsaw
+    groups:
+      github-actions:
+        patterns: ['*']
