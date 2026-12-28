@@ -18,6 +18,7 @@ import pl.well_eater.repository.MacroRepository;
 import pl.well_eater.request.CreateFoodRequest;
 import pl.well_eater.exception.EntityNotFoundException;
 import pl.well_eater.security.model.RoleEnum;
+import pl.well_eater.security.service.ReservedUsernames;
 
 @Service
 @RequiredArgsConstructor
@@ -57,7 +58,8 @@ public class FoodService {
     }
 
     private boolean isOwner(FoodEntity food, UserDetails principal) {
-        return principal.getUsername().equals(food.getAddedBy());
+        return !ReservedUsernames.SYSTEM.equalsIgnoreCase(food.getAddedBy())
+                && principal.getUsername().equals(food.getAddedBy());
     }
 
     private MacroEntity setMacroParams(MacroEntity macro, CreateFoodRequest request) {
@@ -113,7 +115,7 @@ public class FoodService {
         updateFoodById(request, foodId, principal);
         FoodEntity food = getFoodById(foodId);
         food.setToDelete(false);
-        food.setAddedBy("system");
+        food.setAddedBy(ReservedUsernames.SYSTEM);
         foodRepository.save(food);
     }
 

@@ -18,6 +18,7 @@ import pl.well_eater.security.dto.AuthRequest;
 import pl.well_eater.security.dto.TokenResponse;
 import pl.well_eater.security.model.UserEntity;
 import pl.well_eater.security.service.JwtService;
+import pl.well_eater.security.service.ReservedUsernames;
 import pl.well_eater.security.service.UserService;
 
 import java.net.URI;
@@ -36,6 +37,10 @@ public class UserController {
 
     @PostMapping("/signup")
     public ResponseEntity<?> signupUser(@Valid @RequestBody AuthRequest request) {
+        if (ReservedUsernames.isReserved(request.getUsername())) {
+            log.warn("Rejected signup with a reserved username");
+            return ResponseEntity.badRequest().body("Username is not available");
+        }
         if (userService.existsByUsername(request.getUsername())) {
             log.error("Username {} already exists. Cannot to make new user with that username", request.getUsername());
             return ResponseEntity.badRequest().body("Username is already in use");
