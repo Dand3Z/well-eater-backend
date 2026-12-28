@@ -58,6 +58,8 @@ Oczekiwane: 200 i paginowana odpowiedź JSON. Na świeżej bazie lista może by�
 
 Ponów `docker compose --env-file .env.local up -d --wait` i `sh scripts/run-local.sh`. Backend zatrzymujesz Ctrl+C. Bazę zatrzymujesz przez `docker compose --env-file .env.local down`; dane pozostają w wolumenie. Nie dodawaj `-v`, jeśli chcesz zachować dane. Zmiana hasła w env nie zmienia hasła użytkownika w istniejącym wolumenie MySQL.
 
+Compose używa MySQL 8.4. Wolumen utworzony w MySQL 8.0 zostanie zaktualizowany przy pierwszym starcie i nie da się go potem otworzyć w 8.0. Jeśli dane lokalne są ważne, zrób wcześniej kopię.
+
 ## Konfiguracja
 
 `.env.example` opisuje zmienne lokalne: host/port/nazwa/użytkownik/hasło bazy oraz port aplikacji. Setup dodaje `WELL_EATER_JWT_PRIVATE_KEY` (Base64 DER PKCS#8) i `WELL_EATER_JWT_PUBLIC_KEY` (Base64 DER X.509). To para kluczy do ES256, a nie dowolne hasło tekstowe. Nie zmieniaj jednego klucza bez drugiego; zmiana pary unieważnia istniejące tokeny.
@@ -75,7 +77,7 @@ Poza profilem local wymagane są jawne zmienne bazy oraz obydwa klucze JWT. Port
 
 Na Windowsie odpowiednikami są `.\mvnw.cmd -DskipTests package` i `.\mvnw.cmd test`. Do sprawdzenia API w PowerShellu użyj `curl.exe` zamiast ewentualnego aliasu `curl`.
 
-Testy aktywują profil `test` przez Surefire. Wymagają działającego Dockera (na Windows Docker Desktop w trybie kontenerów Linux). Testcontainers sam uruchamia jednorazowy MySQL 8.0 na losowym porcie i usuwa go po testach. Nie uruchamiaj Compose ani skryptu run-local na potrzeby testów. Pierwszy przebieg pobiera zależności i obrazy MySQL oraz Ryuk.
+Testy aktywują profil `test` przez Surefire. Wymagają działającego Dockera (na Windows Docker Desktop w trybie kontenerów Linux). Testcontainers sam uruchamia jednorazowy MySQL 8.4 na losowym porcie i usuwa go po testach. Nie uruchamiaj Compose ani skryptu run-local na potrzeby testów. Pierwszy przebieg pobiera zależności i obrazy MySQL oraz Ryuk.
 
 Testy nie wczytują `.env.local` i nie korzystają z lokalnej ani produkcyjnej bazy. Adres i hasło dostarcza kontener, para kluczy JWT powstaje w pamięci JVM. Brak Dockera oznacza błąd testów, a nie ich pominięcie. Flyway wykonuje rzeczywiste migracje; Hibernate używa `validate`, nigdy nie tworzy schematu za migracje. Profil testowy znajduje się wyłącznie w `src/test/resources`, poza artefaktem aplikacji.
 

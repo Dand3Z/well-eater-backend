@@ -30,9 +30,11 @@ import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -40,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 class WellEaterApplicationTests {
     @Container
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.0")
+    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
             .withDatabaseName("well_eater_test");
     private static final KeyPair JWT_KEYS = generateKeys();
 
@@ -127,6 +129,16 @@ class WellEaterApplicationTests {
     void userCanStillEditOwnProduct() throws Exception {
         mvc.perform(put("/api/user/food/update/{id}", insertFood("jan")).with(user("jan").roles("USER"))
                 .contentType(MediaType.APPLICATION_JSON).content(CHANGED_FOOD)).andExpect(status().isOk());
+    }
+
+    @Test
+    void answersBrowserPreflightForProtectedEndpointWithoutLogin() throws Exception {
+        mvc.perform(options("/api/user/diet-day/get/1")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
     }
 
     private static final String CHANGED_FOOD = """

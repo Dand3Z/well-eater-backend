@@ -1,6 +1,6 @@
 services:
   db:
-    image: mysql:8.0
+    image: mysql:8.4
     environment:
       MYSQL_DATABASE: ${WELL_EATER_DATABASE:-well_eater}
       MYSQL_USER: ${WELL_EATER_DATABASE_USER:-well_eater}

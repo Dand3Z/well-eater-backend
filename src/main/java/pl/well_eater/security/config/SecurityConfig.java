@@ -44,6 +44,7 @@ public class SecurityConfig {
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .exceptionHandling((exceptionHandling) -> exceptionHandling.authenticationEntryPoint(new RestAuthenticationEntryPoint()))
+                .cors(Customizer.withDefaults())
                 .httpBasic(Customizer.withDefaults()).csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider)
