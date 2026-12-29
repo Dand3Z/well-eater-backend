@@ -9,7 +9,7 @@ class InvalidConfigurationFailureAnalyzer extends AbstractFailureAnalyzer<Invali
     @Override
     protected FailureAnalysis analyze(Throwable rootFailure, InvalidConfigurationException cause) {
         return new FailureAnalysis(cause.getMessage(),
-                "Correct the environment variables listed above and start the application again. See README.md, section \"Konfiguracja\".",
+                "Correct the problems listed above and start the application again. See README.md, section \"Konfiguracja\".",
                 cause);
     }
 }

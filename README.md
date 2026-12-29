@@ -104,6 +104,27 @@ Gość może się zarejestrować, zalogować i przeszukiwać katalog czterema ad
 
 CORS przepuszcza tylko adresy z `WELL_EATER_CORS_ALLOWED_ORIGINS`, bez ciasteczek, z nagłówkami żądania `Authorization` i `Content-Type`. Gdy frontend zacznie wysyłać inny nagłówek, dopisz go w `CorsConfig`.
 
+## Zasady kont
+
+Nowe konto: nazwa 5–50 znaków, hasło od 8 znaków do 72 bajtów (limit BCrypt; polska litera zajmuje 2 bajty). Nazwy są zapisywane małymi literami, bez spacji na brzegach, a logowanie przyjmuje dowolną wielkość liter. Istniejące konta zachowują hasła, nawet krótsze.
+
+Migracja V13 ujednolica nazwy istniejących kont razem z ich dniami i produktami. Jeśli dwa konta dostałyby tę samą nazwę, np. `Jan` i `jan`, aplikacja nie wystartuje i wypisze ich identyfikatory, zanim cokolwiek zmieni w bazie. Sprawdź to przed wdrożeniem (zapytanie tylko odczytuje dane, pusty wynik oznacza brak kolizji):
+
+```sql
+SELECT LOWER(TRIM(username)) AS new_name, GROUP_CONCAT(id) AS ids, COUNT(*) AS accounts
+FROM users GROUP BY new_name HAVING COUNT(*) > 1;
+```
+
+W razie kolizji zrób kopię bazy i zmień nazwę jednego z kont we wszystkich trzech tabelach. `CAST` jest potrzebny, bo MySQL domyślnie nie rozróżnia wielkości liter:
+
+```sql
+START TRANSACTION;
+UPDATE diet_days SET username = 'nowa-nazwa' WHERE CAST(username AS BINARY) = 'Jan';
+UPDATE foods SET added_by = 'nowa-nazwa' WHERE CAST(added_by AS BINARY) = 'Jan';
+UPDATE users SET username = 'nowa-nazwa' WHERE CAST(username AS BINARY) = 'Jan';
+COMMIT;
+```
+
 ## Błędy API
 
 Każdy błąd ma format `application/problem+json` z polami `status`, `code`, `detail`, `fieldErrors` i `requestId`. Kody i znaczenie opisuje ADR 0001 w repozytorium frontendu (`docs/adr/0001-refactor-contracts.md`), a ich lista jest w `ErrorCode`.

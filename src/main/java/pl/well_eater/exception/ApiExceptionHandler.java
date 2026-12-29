@@ -1,6 +1,7 @@
 package pl.well_eater.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -94,13 +95,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return switch (String.valueOf(error.getCode())) {
             case "NotBlank", "NotNull", "NotEmpty" ->
                     new ApiProblem.FieldProblem(error.getField(), "REQUIRED", "To pole jest wymagane.");
-            case "Size" -> new ApiProblem.FieldProblem(error.getField(), "TOO_LONG", "Wartość jest za długa.");
+            case "Size" -> isShorterThanMinimum(error)
+                    ? new ApiProblem.FieldProblem(error.getField(), "TOO_SHORT", "Wartość jest za krótka.")
+                    : new ApiProblem.FieldProblem(error.getField(), "TOO_LONG", "Wartość jest za długa.");
             case "Positive" ->
                     new ApiProblem.FieldProblem(error.getField(), "POSITIVE_REQUIRED", "Wartość musi być większa od zera.");
             case "PositiveOrZero" ->
                     new ApiProblem.FieldProblem(error.getField(), "NOT_NEGATIVE_REQUIRED", "Wartość nie może być ujemna.");
             default -> new ApiProblem.FieldProblem(error.getField(), "INVALID", "Nieprawidłowa wartość.");
         };
+    }
+
+    private static boolean isShorterThanMinimum(FieldError error) {
+        int minimum = error.unwrap(ConstraintViolation.class).getConstraintDescriptor().getAttributes().get("min") instanceof Integer min ? min : 0;
+        return error.getRejectedValue() instanceof String value && value.length() < minimum;
     }
 
     private static ResponseEntity<Object> respond(ErrorCode code, HttpServletRequest request, List<ApiProblem.FieldProblem> fieldErrors) {

@@ -24,7 +24,7 @@ import java.util.Base64;
 @AutoConfigureMockMvc
 @Import(IntegrationTest.FastPasswords.class)
 abstract class IntegrationTest {
-    private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
+    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
             .withDatabaseName("well_eater_test");
     static final KeyPair JWT_KEYS = generateKeys();
 

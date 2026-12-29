@@ -37,7 +37,7 @@ public class InitialAdminCreator implements ApplicationRunner {
                     InitialAdminProperties.USERNAME_VARIABLE, InitialAdminProperties.PASSWORD_VARIABLE);
             return;
         }
-        if (users.existsByUsername(properties.username())) {
+        if (userService.existsByUsername(properties.username())) {
             // Somebody else may own this account, so it must not gain administrator rights.
             throw new InvalidConfigurationException(List.of(InitialAdminProperties.USERNAME_VARIABLE
                     + " is the name of an existing regular account; choose another name"));

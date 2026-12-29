@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -15,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.bcrypt.BCrypt;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import pl.well_eater.security.model.UserEntity;
 import pl.well_eater.security.service.UserService;
@@ -244,6 +246,49 @@ class ApiTest extends IntegrationTest {
         assertProblem(blank, 400, "VALIDATION_FAILED");
         assertThat(blank.getBody().get("fieldErrors")).extracting(error -> error.get("field").asText() + " " + error.get("code").asText())
                 .containsExactlyInAnyOrder("username REQUIRED", "password REQUIRED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"anna, test-password, username TOO_SHORT", "'  anna  ', test-password, username TOO_SHORT",
+            "x51, test-password, username TOO_LONG", "nowakonto, 1234567, password TOO_SHORT",
+            "nowakonto, x73, password TOO_LONG", "nowakonto, ą37, password TOO_LONG"})
+    void newAccountMustFollowLengthRules(String username, String password, String expected) {
+        var response = signUp(repeated(username), repeated(password));
+        assertProblem(response, 400, "VALIDATION_FAILED");
+        assertThat(fieldErrors(response)).containsExactly(expected);
+        assertThat(response.toString()).doesNotContain(repeated(password));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"x5, x8", "x50, x72", "ż50, ą36"})
+    void newAccountCanUseShortestAndLongestValues(String username, String password) {
+        assertStatus(signUp(repeated(username), repeated(password)), 201);
+        assertStatus(logIn(repeated(username), repeated(password)), 200);
+        jdbc.update("delete from users where username = ?", repeated(username));
+    }
+
+    /** "x51" means 51 letters x; other values stay unchanged. */
+    private static String repeated(String value) {
+        return value.matches("[xąż]\\d+") ? value.substring(0, 1).repeat(Integer.parseInt(value.substring(1))) : value;
+    }
+
+    @Test
+    void nameIsStoredInLowerCaseWithoutOuterSpaces() {
+        String name = unique("Żaneta");
+        assertStatus(signUp("  " + name + " ", PASSWORD), 201);
+        assertThat(jdbc.queryForList("select username from users where username = ?", String.class, name)).containsExactly(name.toLowerCase());
+        assertProblem(signUp(name.toUpperCase(), PASSWORD), 409, "USERNAME_TAKEN");
+        assertStatus(logIn(" " + name.toUpperCase()), 200);
+    }
+
+    @Test
+    void existingAccountWithOldShortOrVeryLongPasswordStillLogsIn() {
+        for (String password : List.of("abc", "x".repeat(100))) {
+            String name = unique("ola");
+            jdbc.update("insert into users (username, password, roles) values (?, ?, 'ROLE_USER')", name,
+                    BCrypt.hashpw(password.substring(0, Math.min(72, password.length())), BCrypt.gensalt(4)));
+            assertStatus(logIn(name, password), 200);
+        }
     }
 
     @Test
@@ -637,7 +682,11 @@ class ApiTest extends IntegrationTest {
     }
 
     private ResponseEntity<JsonNode> logIn(String username) {
-        return call(POST, "/api/auth/login", Map.of("username", username, "password", PASSWORD), null);
+        return logIn(username, PASSWORD);
+    }
+
+    private ResponseEntity<JsonNode> logIn(String username, String password) {
+        return call(POST, "/api/auth/login", Map.of("username", username, "password", password), null);
     }
 
     private String signUpAndLogIn(String username) {
