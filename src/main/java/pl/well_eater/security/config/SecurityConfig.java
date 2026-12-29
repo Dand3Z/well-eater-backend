@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -22,8 +23,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import pl.well_eater.security.filter.JwtAuthFilter;
 import pl.well_eater.security.model.RoleEnum;
-import pl.well_eater.security.repository.UserRepository;
-import pl.well_eater.security.service.UserService;
 
 @Configuration
 @EnableWebSecurity
@@ -31,28 +30,35 @@ import pl.well_eater.security.service.UserService;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final JwtAuthFilter authFilter;
+    /** Everything a guest may do; any other address requires a role or is closed. */
+    private static final String[] PUBLIC_POST = {"/api/auth/signup", "/api/auth/login"};
+    private static final String[] PUBLIC_GET = {
+            "/api/user/food/search/by-text",
+            "/api/user/food/search/by-type",
+            "/api/user/food/search/by-category",
+            "/api/user/food/search/by-category-and-type"};
 
-    public UserDetailsService userDetailsService(UserRepository repository, PasswordEncoder passwordEncoder) {
-        return new UserService(repository, passwordEncoder);
-    }
+    private final JwtAuthFilter authFilter;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, AuthenticationProvider authenticationProvider,
                                            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) throws Exception {
         return http.authorizeHttpRequests((auth) ->
                 auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                    .requestMatchers("/api/user/food/search/created-by-me").hasRole(RoleEnum.ROLE_USER.value)
-                    .requestMatchers("/api/auth/**", "/api/user/food/search/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
+                    .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                     .requestMatchers("/api/user/**").hasRole(RoleEnum.ROLE_USER.value)
                     .requestMatchers("/api/admin/**").hasRole(RoleEnum.ROLE_ADMIN.value)
+                    .anyRequest().denyAll()
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable)
                 .exceptionHandling((exceptionHandling) -> exceptionHandling
                         .authenticationEntryPoint((request, response, exception) -> exceptionResolver.resolveException(request, response, null, exception))
                         .accessDeniedHandler((request, response, exception) -> exceptionResolver.resolveException(request, response, null, exception)))
                 .cors(Customizer.withDefaults())
-                .httpBasic(Customizer.withDefaults()).csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider)
                 .addFilterBefore(authFilter, UsernamePasswordAuthenticationFilter.class)

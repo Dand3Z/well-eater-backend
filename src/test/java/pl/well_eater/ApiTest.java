@@ -133,6 +133,24 @@ class ApiTest extends IntegrationTest {
     }
 
     @Test
+    void addressesOutsideTheListAreClosedForEveryone() {
+        for (String path : List.of("/api/auth/unknown", "/api/user/food/search/unknown", "/unknown", "/error", "/logout")) {
+            assertProblem(call(GET, path, null, null), 401, "AUTHENTICATION_REQUIRED");
+        }
+        assertProblem(call(DELETE, "/api/user/food/search/by-text", null, null), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(call(GET, "/unknown", null, adminToken), 403, "ACCESS_DENIED");
+        assertProblem(call(GET, "/api/user/unknown", null, annaToken), 404, "RESOURCE_NOT_FOUND");
+    }
+
+    @Test
+    void passwordCannotReplaceToken() {
+        var headers = new HttpHeaders();
+        headers.setBasicAuth(anna, PASSWORD);
+        var response = http.exchange("/api/user/food/get-all", GET, new HttpEntity<>(headers), JsonNode.class);
+        assertProblem(response, 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    @Test
     void damagedTokenIsRejected() {
         String tampered = annaToken.substring(0, annaToken.lastIndexOf('.') + 1) + bartekToken.substring(bartekToken.lastIndexOf('.') + 1);
         assertProblem(call(GET, "/api/user/food/get-all", null, tampered), 401, "INVALID_TOKEN");
@@ -343,7 +361,7 @@ class ApiTest extends IntegrationTest {
 
     @Test
     void errorsRaisedOutsideControllersUseTheSameFormat() {
-        assertProblem(call(PUT, "/api/auth/login", Map.of(), null), 405, "MALFORMED_REQUEST");
+        assertProblem(call(PUT, "/api/user/food/create", Map.of(), annaToken), 405, "MALFORMED_REQUEST");
         assertProblem(call(GET, "/api/user/food/get/1;x=1", null, annaToken), 400, "MALFORMED_REQUEST");
         assertProblem(call(GET, "/api/unknown", null, null), 401, "AUTHENTICATION_REQUIRED");
     }

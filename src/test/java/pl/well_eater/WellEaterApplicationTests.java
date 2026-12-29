@@ -3,6 +3,7 @@ package pl.well_eater;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -108,7 +110,25 @@ class WellEaterApplicationTests extends IntegrationTest {
                         .header("Access-Control-Request-Method", "GET")
                         .header("Access-Control-Request-Headers", "authorization"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+    }
+
+    @Test
+    void letsFrontendReadRequestIdentifier() throws Exception {
+        mvc.perform(get("/api/user/food/search/by-text?text=a").header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Expose-Headers", "X-Request-ID"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TRACE, authorization", "GET, x-unknown"})
+    void rejectsMethodsAndHeadersThatFrontendDoesNotUse(String method, String header) throws Exception {
+        mvc.perform(options("/api/user/diet-day/get/1")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", method)
+                        .header("Access-Control-Request-Headers", header))
+                .andExpect(status().isForbidden());
     }
 
     @Test

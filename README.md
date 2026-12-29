@@ -98,6 +98,12 @@ Lokalnie dopisz je do `.env.local`, na serwerze do pliku ze zmiennymi usługi. P
 
 Jeśli administrator już istnieje, zmienne są ignorowane: nie zmieniają hasła ani nie dodają kolejnego konta. Jeśli nazwa należy do zwykłego użytkownika, aplikacja nie startuje, zamiast nadać mu uprawnienia.
 
+## Dostęp do API
+
+Gość może się zarejestrować, zalogować i przeszukiwać katalog czterema adresami `search/by-*`. `/api/user/**` wymaga roli `USER`, `/api/admin/**` roli `ADMIN`, a wszystkie inne adresy są zamknięte. Publiczne adresy są wymienione w `SecurityConfig`; nowy trzeba dopisać tam jawnie. Jedyną metodą uwierzytelnienia jest `Authorization: Bearer <token>`.
+
+CORS przepuszcza tylko adresy z `WELL_EATER_CORS_ALLOWED_ORIGINS`, bez ciasteczek, z nagłówkami żądania `Authorization` i `Content-Type`. Gdy frontend zacznie wysyłać inny nagłówek, dopisz go w `CorsConfig`.
+
 ## Błędy API
 
 Każdy błąd ma format `application/problem+json` z polami `status`, `code`, `detail`, `fieldErrors` i `requestId`. Kody i znaczenie opisuje ADR 0001 w repozytorium frontendu (`docs/adr/0001-refactor-contracts.md`), a ich lista jest w `ErrorCode`.

@@ -19,7 +19,7 @@ import java.util.UUID;
 public class RequestIdFilter extends OncePerRequestFilter {
 
     static final String ATTRIBUTE = RequestIdFilter.class.getName();
-    private static final String HEADER = "X-Request-ID";
+    public static final String HEADER = "X-Request-ID";
     private static final String LOG_KEY = "requestId";
 
     @Override
