@@ -36,10 +36,11 @@ public class AdminFoodController {
         return ResponseEntity.ok(foodEntities);
     }
 
+    /** The path keeps its old name for existing clients. */
     @DeleteMapping("/delete/{foodId}")
-    public ResponseEntity<?> deleteFoodById(@Valid @PathVariable("foodId") final Long foodId,
+    public ResponseEntity<?> archiveFoodById(@Valid @PathVariable("foodId") final Long foodId,
                                             @CurrentUser final UserDetails principal) {
-        foodService.deleteFoodById(foodId, principal);
+        foodService.archiveFoodById(foodId, principal);
         return ResponseEntity.noContent().build();
     }
 }

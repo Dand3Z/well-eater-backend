@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import pl.well_eater.exception.ApiException;
 import pl.well_eater.exception.ErrorCode;
@@ -37,15 +38,22 @@ public class FoodService {
 
     @Transactional
     public FoodEntity updateFoodById(CreateFoodRequest request, long foodId, UserDetails principal) {
-        FoodEntity food = foodRepository.findById(foodId).orElseThrow(ApiException::notFound);
-
-        if(!isEditableByCurrentUser(food, principal)) {
-            throw ApiException.notFound();
-        }
+        FoodEntity food = getChangeableFood(foodId, principal);
 
         MacroEntity macro = food.getMacros();
         setMacroParams(macro, request);
         return setFoodParams(food, request);
+    }
+
+    private FoodEntity getChangeableFood(long foodId, UserDetails principal) {
+        FoodEntity food = foodRepository.findForChange(foodId).orElseThrow(ApiException::notFound);
+        if (!isEditableByCurrentUser(food, principal)) {
+            throw ApiException.notFound();
+        }
+        if (food.isArchived()) {
+            throw new ApiException(ErrorCode.PRODUCT_UNAVAILABLE);
+        }
+        return food;
     }
 
     private boolean isEditableByCurrentUser(FoodEntity food, UserDetails principal) {
@@ -88,25 +96,31 @@ public class FoodService {
         return foodRepository.findById(foodId).orElseThrow(ApiException::notFound);
     }
 
+    /** Must run in the transaction that adds the product to a meal. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FoodEntity getFoodForMeal(long foodId) {
+        FoodEntity food = foodRepository.findForUse(foodId).orElseThrow(ApiException::notFound);
+        if (food.isToDelete() || food.isArchived()) {
+            throw new ApiException(ErrorCode.PRODUCT_UNAVAILABLE);
+        }
+        return food;
+    }
+
     public Page<FoodEntity> getAllFoods(Pageable pageable) {
-        return foodRepository.findAll(pageable);
+        return foodRepository.findAllByToDeleteFalseAndArchivedFalse(pageable);
     }
 
     @Transactional
-    public void deleteFoodById(Long foodId, UserDetails principal) {
+    public void archiveFoodById(Long foodId, UserDetails principal) {
         if(!isAdmin(principal)) {
             throw new ApiException(ErrorCode.ACCESS_DENIED);
         }
-        foodRepository.delete(getFoodById(foodId));
+        foodRepository.findForChange(foodId).orElseThrow(ApiException::notFound).setArchived(true);
     }
 
     @Transactional
     public void markFoodToDeleteById(Long foodId, UserDetails principal) {
-        FoodEntity food = getFoodById(foodId);
-
-        if(!isEditableByCurrentUser(food, principal)) {
-            throw ApiException.notFound();
-        }
+        FoodEntity food = getChangeableFood(foodId, principal);
 
         food.setToDelete(true);
         foodRepository.save(food);
@@ -121,29 +135,29 @@ public class FoodService {
     }
 
     public Page<FoodEntity> searchFoodByType(FoodType type, Pageable pageable) {
-        return foodRepository.findAllByType(type, pageable);
+        return foodRepository.findAllByTypeAndToDeleteFalseAndArchivedFalse(type, pageable);
     }
 
     public Page<FoodEntity> searchFoodByCategory(FoodCategory category, Pageable pageable) {
-        return foodRepository.findAllByCategory(category, pageable);
+        return foodRepository.findAllByCategoryAndToDeleteFalseAndArchivedFalse(category, pageable);
     }
 
     public Page<FoodEntity> searchFoodByCategoryAndType(FoodCategory category, FoodType type, Pageable pageable) {
-        return foodRepository.findAllByCategoryAndType(category, type, pageable);
+        return foodRepository.findAllByCategoryAndTypeAndToDeleteFalseAndArchivedFalse(category, type, pageable);
     }
 
     public Page<FoodEntity> searchFoodBySubstring(String substring, Pageable pageable) {
-        return foodRepository.findAllByNameContainingIgnoreCaseAndToDelete(substring, false, pageable);
+        return foodRepository.findAllByNameContainingIgnoreCaseAndToDeleteFalseAndArchivedFalse(substring, pageable);
     }
 
     public Page<FoodEntity> searchFoodAddedByCurrentUser(UserDetails principal, Pageable pageable) {
-        return foodRepository.findAllByAddedByAndToDelete(principal.getUsername(), false, pageable);
+        return foodRepository.findAllByAddedByAndToDeleteFalseAndArchivedFalse(principal.getUsername(), pageable);
     }
 
     public Page<FoodEntity> getAllMarkedToDelete(UserDetails principal, Pageable pageable) {
         if(!isAdmin(principal)) {
             throw new ApiException(ErrorCode.ACCESS_DENIED);
         }
-        return foodRepository.findAllByToDelete(true, pageable);
+        return foodRepository.findAllByToDeleteTrueAndArchivedFalse(pageable);
     }
 }

@@ -6,19 +6,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.util.HashSet;
-import java.util.Set;
 
 @Getter
 @Setter
@@ -54,10 +49,10 @@ public class FoodEntity {
     private MacroEntity macros;
 
     @JsonIgnore
-    @Column(name = "to_delete")
-    private Boolean toDelete;
+    @Column(name = "to_delete", nullable = false)
+    private boolean toDelete;
 
-    @JsonIgnore
-    @OneToMany(mappedBy = "food", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    private Set<MealFoodEntity> mealFoods = new HashSet<>();
+    /** Hidden from lists and new meals, but kept because saved meals use it. */
+    @Column(name = "archived", nullable = false)
+    private boolean archived;
 }

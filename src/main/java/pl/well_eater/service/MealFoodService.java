@@ -84,7 +84,7 @@ public class MealFoodService {
 
     @Transactional
     public DietMealDTO addFoodToMeal(MealEntity meal, Long foodId, double amount) {
-        FoodEntity food = foodService.getFoodById(foodId);
+        FoodEntity food = foodService.getFoodForMeal(foodId);
         if (mealFoodRepository.existsByMealAndFood(meal, food)) {
             throw ApiException.conflict();
         }

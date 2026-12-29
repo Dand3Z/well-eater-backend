@@ -17,8 +17,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCrypt;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import pl.well_eater.security.model.UserEntity;
 import pl.well_eater.security.service.UserService;
@@ -34,6 +36,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -41,12 +44,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.PATCH;
@@ -463,11 +470,111 @@ class ApiTest extends IntegrationTest {
     }
 
     @Test
-    void adminCanDeleteUnusedProduct() {
-        long foodId = createFood("Zbedny", 60);
-        assertStatus(call(DELETE, "/api/admin/food/delete/" + foodId, null, adminToken), 204);
-        assertProblem(call(GET, "/api/user/food/get/" + foodId, null, annaToken), 404, "RESOURCE_NOT_FOUND");
-        assertProblem(call(DELETE, "/api/admin/food/delete/" + foodId, null, adminToken), 404, "RESOURCE_NOT_FOUND");
+    void archivedProductStaysInSavedMealsOfAllUsers() {
+        String name = unique("Archiwalny");
+        long foodId = createFood(name, 60);
+        var annasDay = createDay("2026-12-28");
+        var bartekDay = call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-12-28"), bartekToken).getBody();
+        var annasMeal = addToBreakfast(annasDay, foodId, annaToken);
+        assertStatus(annasMeal, 201);
+        assertStatus(addToBreakfast(bartekDay, foodId, bartekToken), 201);
+        String annasPath = "/api/user/diet-day/get/" + dayId(annasDay);
+        String bartekPath = "/api/user/diet-day/get/" + dayId(bartekDay);
+        var annasBefore = storedDay(annasPath, annaToken);
+        var bartekBefore = storedDay(bartekPath, bartekToken);
+
+        archive(foodId);
+        archive(foodId);
+
+        assertThat(annasBefore.toString()).contains(name);
+        assertThat(bartekBefore.toString()).contains(name);
+        assertThat(storedDay(annasPath, annaToken)).isEqualTo(annasBefore);
+        assertThat(storedDay(bartekPath, bartekToken)).isEqualTo(bartekBefore);
+        assertThat(call(GET, "/api/user/food/get/" + foodId, null, annaToken).getBody().get("archived").asBoolean()).isTrue();
+
+        String position = "/" + annasMeal.getBody().at("/foods/0/mealFoodId").asLong();
+        assertThat(call(PATCH, "/api/user/meal/edit-food" + position, Map.of("amount", 200), annaToken).getBody().at("/stats/kcal").asDouble()).isEqualTo(120);
+        assertStatus(call(DELETE, "/api/user/meal/delete-food" + position, null, annaToken), 200);
+        assertThat(storedDay(bartekPath, bartekToken)).isEqualTo(bartekBefore);
+        assertProblem(call(DELETE, "/api/admin/food/delete/999999999", null, adminToken), 404, "RESOURCE_NOT_FOUND");
+    }
+
+    @Test
+    void unavailableProductIsNotListedAndCannotBeAddedToMeal() {
+        var day = createDay("2026-12-28");
+        String name = unique("Niedostepny");
+        long reported = createFood(name + " a", 60);
+        long archived = createFood(name + " b", 60);
+        long both = createFood(name + " c", 60);
+        for (long foodId : List.of(reported, both)) {
+            assertStatus(call(PATCH, "/api/user/food/to-delete/mark/" + foodId, null, annaToken), 200);
+        }
+        archive(archived);
+        archive(both);
+
+        for (String path : List.of("search/by-text?text=" + name, "search/by-type?type=SIMPLE_PRODUCT", "search/by-category?category=MILK",
+                "search/by-category-and-type?category=MILK&type=SIMPLE_PRODUCT", "search/created-by-me?", "get-all?")) {
+            assertThat(allIds("/api/user/food/" + path, annaToken)).as(path).doesNotContain(reported, archived, both);
+        }
+        assertThat(allIds("/api/admin/food/get-all-to-delete?", adminToken)).contains(reported).doesNotContain(archived, both);
+        for (long foodId : List.of(reported, archived, both)) {
+            assertProblem(addToBreakfast(day, foodId, annaToken), 409, "PRODUCT_UNAVAILABLE");
+        }
+    }
+
+    @Test
+    void archivedProductCannotBeChanged() {
+        long foodId = createFood("Zamkniety", 60);
+        archive(foodId);
+        String before = storedProduct(foodId);
+
+        assertProblem(call(PUT, "/api/user/food/update/" + foodId, food("Zmiana", 99), annaToken), 409, "PRODUCT_UNAVAILABLE");
+        assertProblem(call(PUT, "/api/user/food/update/" + foodId, food("Zmiana", 99), adminToken), 409, "PRODUCT_UNAVAILABLE");
+        assertProblem(call(PATCH, "/api/user/food/to-delete/mark/" + foodId, null, annaToken), 409, "PRODUCT_UNAVAILABLE");
+        assertProblem(call(PUT, "/api/admin/food/to-delete/unmark/" + foodId, food("Zmiana", 99), adminToken), 409, "PRODUCT_UNAVAILABLE");
+        assertProblem(call(PUT, "/api/user/food/update/" + foodId, food("Zmiana", 99), bartekToken), 404, "RESOURCE_NOT_FOUND");
+        assertThat(storedProduct(foodId)).isEqualTo(before);
+    }
+
+    /** The other request starts while the archiving transaction is still open. */
+    @Test
+    void requestsDuringArchivingWaitForItsResult() {
+        var day = createDay("2026-12-28");
+        var transaction = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        List<Function<Long, ResponseEntity<JsonNode>>> requests = List.of(
+                foodId -> addToBreakfast(day, foodId, annaToken),
+                foodId -> call(PUT, "/api/user/food/update/" + foodId, food("Zmiana", 99), annaToken),
+                foodId -> call(PATCH, "/api/user/food/to-delete/mark/" + foodId, null, annaToken));
+        for (var request : requests) {
+            long foodId = createFood("Wyscig", 60);
+            var waiting = transaction.execute(status -> {
+                jdbc.update("update foods set archived = true where id = ?", foodId);
+                var response = CompletableFuture.supplyAsync(() -> request.apply(foodId), THREADS);
+                assertThatThrownBy(() -> response.get(400, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                return response;
+            });
+            assertProblem(waiting.join(), 409, "PRODUCT_UNAVAILABLE");
+            assertThat(jdbc.queryForObject("select archived from foods where id = ?", Boolean.class, foodId)).isTrue();
+        }
+    }
+
+    /** Meals have no fixed order in the response. */
+    private Map<String, Object> storedDay(String path, String token) {
+        var response = call(GET, path, null, token);
+        assertStatus(response, 200);
+        var meals = new HashSet<JsonNode>();
+        response.getBody().get("meals").forEach(meals::add);
+        return Map.of("meals", meals, "stats", response.getBody().get("stats"), "date", response.getBody().get("date"));
+    }
+
+    private void archive(long foodId) {
+        var response = call(DELETE, "/api/admin/food/delete/" + foodId, null, adminToken);
+        assertStatus(response, 204);
+        assertThat(response.getBody()).isNull();
+    }
+
+    private ResponseEntity<JsonNode> addToBreakfast(JsonNode day, long foodId, String token) {
+        return call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId(day, "BREAKFAST"), "foodId", foodId, "amount", 100), token);
     }
 
     // --- database failure in the middle of a save ------------------------------------------------
