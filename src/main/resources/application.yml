@@ -39,3 +39,7 @@ jwt:
   public-key: ${WELL_EATER_JWT_PUBLIC_KEY:}
 cors:
   allowed-origins: ${WELL_EATER_CORS_ALLOWED_ORIGINS:}
+# Optional; used only when the database has no administrator.
+initial-admin:
+  username: ${WELL_EATER_ADMIN_USERNAME:}
+  password: ${WELL_EATER_ADMIN_PASSWORD:}

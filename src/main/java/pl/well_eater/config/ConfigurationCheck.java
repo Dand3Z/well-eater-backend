@@ -17,7 +17,7 @@ import java.util.List;
  * and reports all problems at once.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({DatabaseProperties.class, JwtProperties.class, CorsProperties.class})
+@EnableConfigurationProperties({DatabaseProperties.class, JwtProperties.class, CorsProperties.class, InitialAdminProperties.class})
 public class ConfigurationCheck {
 
     @Bean
@@ -31,6 +31,7 @@ public class ConfigurationCheck {
             problems.addAll(binder.bindOrCreate("database", DatabaseProperties.class).problems());
             problems.addAll(binder.bindOrCreate("jwt", JwtProperties.class).problems());
             problems.addAll(binder.bindOrCreate("cors", CorsProperties.class).problems());
+            problems.addAll(binder.bindOrCreate("initial-admin", InitialAdminProperties.class).problems());
             if (!problems.isEmpty()) {
                 throw new InvalidConfigurationException(problems);
             }

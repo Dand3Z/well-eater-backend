@@ -104,10 +104,29 @@ class ConfigurationCheckTest {
     }
 
     @Test
+    void acceptsInitialAdmin() {
+        assertThat(failure("prod", admin("admin", "long-enough-password"))).isNull();
+    }
+
+    @Test
+    void rejectsIncompleteOrWeakInitialAdmin() {
+        assertThat(failure("prod", admin("boss", ""))).contains("must be set together");
+        assertThat(failure("prod", admin("", "long-enough-password"))).contains("must be set together");
+        assertThat(failure("prod", admin("boss", "short-pass"))).contains("at least 12").doesNotContain("short-pass");
+        assertThat(failure("prod", admin("boss", "ż".repeat(37)))).contains("at most 72");
+        assertThat(failure("prod", admin("System", "long-enough-password"))).contains("must not be 'system'");
+    }
+
+    private static Map<String, String> admin(String username, String password) {
+        return Map.of("WELL_EATER_ADMIN_USERNAME", username, "WELL_EATER_ADMIN_PASSWORD", password);
+    }
+
+    @Test
     void neverExposesSecretsInText() {
         String privateKey = encode(KEYS.getPrivate().getEncoded());
         assertThat(new JwtProperties(privateKey, "public", null).toString()).doesNotContain(privateKey);
         assertThat(new DatabaseProperties("h", "1", "n", "u", "top-secret", false).toString()).doesNotContain("top-secret");
+        assertThat(new InitialAdminProperties("boss", "top-secret").toString()).doesNotContain("top-secret");
     }
 
     /** Changes a correct configuration, then checks it. */

@@ -52,7 +52,7 @@ Backend słucha domyślnie na `http://localhost:8080`. Flyway tworzy schemat prz
 curl --fail 'http://localhost:8080/api/user/food/search/by-text?text=jogurt&page=0&size=10'
 ```
 
-Oczekiwane: 200 i paginowana odpowiedź JSON. Na świeżej bazie lista może być pusta. Zarejestruj konto w UI, zaloguj się i dodaj produkt w „Moje Produkty”. Rejestracja tworzy zwykłego użytkownika, nie administratora.
+Oczekiwane: 200 i paginowana odpowiedź JSON. Na świeżej bazie lista może być pusta. Zarejestruj konto w UI, zaloguj się i dodaj produkt w „Moje Produkty”. Rejestracja tworzy zwykłego użytkownika; administratora opisuje [osobna sekcja](#pierwszy-administrator).
 
 ## Kolejne uruchomienia i zatrzymanie
 
@@ -84,6 +84,19 @@ Ustaw `SPRING_PROFILES_ACTIVE=prod` oraz komplet zmiennych:
 Przed połączeniem z bazą `ConfigurationCheck` sprawdza ustawienia. Gdy czegoś brakuje, klucze nie tworzą pary albo pochodzą z historii repozytorium, aplikacja nie startuje i wypisuje listę wszystkich problemów, bez wartości haseł i kluczy. Bez profilu obowiązują te same zasady, tylko adresy frontendu mogą używać `http`. Hasła i adresy domyślne ma wyłącznie profil `local`, którego nie można łączyć z `prod`.
 
 Jeśli serwer ma jeszcze zmienną `JWT_PUBLICKEY` z czasów wersji 1.0, musi ona zawierać ten sam klucz co `WELL_EATER_JWT_PUBLIC_KEY`, bo ma pierwszeństwo. Po wdrożeniu 2.0 można ją usunąć.
+
+### Pierwszy administrator
+
+Gdy w bazie nie ma żadnego administratora, backend utworzy go przy starcie z dwóch zmiennych:
+
+```sh
+WELL_EATER_ADMIN_USERNAME=admin
+WELL_EATER_ADMIN_PASSWORD=...   # co najmniej 12 znaków, najwyżej 72 bajty
+```
+
+Lokalnie dopisz je do `.env.local`, na serwerze do pliku ze zmiennymi usługi. Po starcie log pokaże `Created the first administrator`. **Usuń wtedy obie zmienne naraz**, bo ustawienie tylko jednej blokuje start.
+
+Jeśli administrator już istnieje, zmienne są ignorowane: nie zmieniają hasła ani nie dodają kolejnego konta. Jeśli nazwa należy do zwykłego użytkownika, aplikacja nie startuje, zamiast nadać mu uprawnienia.
 
 ## Build i testy
 

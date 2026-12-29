@@ -18,9 +18,16 @@ public final class ReservedUsernames {
 
     /** Ignores case, accents and separators, because MySQL also treats e.g. "System" and "system" as equal. */
     public static boolean isReserved(String username) {
-        String normalized = Normalizer.normalize(username, Normalizer.Form.NFKD)
+        return RESERVED.contains(normalize(username));
+    }
+
+    public static boolean isSystem(String username) {
+        return SYSTEM.equals(normalize(username));
+    }
+
+    private static String normalize(String username) {
+        return Normalizer.normalize(username, Normalizer.Form.NFKD)
                 .replaceAll("[^\\p{L}\\p{N}]", "")
                 .toLowerCase(Locale.ROOT);
-        return RESERVED.contains(normalized);
     }
 }
