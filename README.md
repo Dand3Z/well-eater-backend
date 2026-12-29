@@ -155,7 +155,7 @@ Testy aktywują profil `test` przez Surefire. Wymagają działającego Dockera (
 
 Testy nie wczytują `.env.local` i nie korzystają z lokalnej ani produkcyjnej bazy. Adres i hasło dostarcza kontener, para kluczy JWT powstaje w pamięci JVM. Brak Dockera oznacza błąd testów, a nie ich pominięcie. Flyway wykonuje rzeczywiste migracje; Hibernate używa `validate`, nigdy nie tworzy schematu za migracje. Profil testowy znajduje się wyłącznie w `src/test/resources`, poza artefaktem aplikacji.
 
-Testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego dnia, JWT oraz wszystkie endpointy HTTP z perspektywy gościa, dwóch użytkowników i administratora (`ApiTest`). Nowy endpoint trzeba dopisać do listy `ENDPOINTS` w `ApiTest` razem z regułą dostępu, inaczej test nie przejdzie. Klasy testów z bazą rozszerzają `IntegrationTest`. Ochronę transakcji, współbieżność i aktualizacje schematu wprowadzane przez kolejne taski należy testować w tych taskach. Wzorzec użycia kontenera: [dokumentacja Testcontainers MySQL](https://java.testcontainers.org/modules/databases/mysql/).
+Testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego dnia, JWT oraz wszystkie endpointy HTTP z perspektywy gościa, dwóch użytkowników i administratora (`ApiTest`). Nowy endpoint trzeba dopisać do listy `ENDPOINTS` w `ApiTest` razem z regułą dostępu, inaczej test nie przejdzie. Klasy testów z bazą rozszerzają `IntegrationTest`. Metoda serwisu, która zapisuje więcej niż raz, musi mieć `@Transactional`; awarię bazy w połowie zapisu wymusza w teście `whileDatabaseRejects`. Wzorzec użycia kontenera: [dokumentacja Testcontainers MySQL](https://java.testcontainers.org/modules/databases/mysql/).
 
 ## Problemy
 

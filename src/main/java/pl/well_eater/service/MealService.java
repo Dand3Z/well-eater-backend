@@ -2,11 +2,11 @@ package pl.well_eater.service;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pl.well_eater.dto.MealsStatsDTO;
 import pl.well_eater.exception.ApiException;
 import pl.well_eater.model.DietDayEntity;

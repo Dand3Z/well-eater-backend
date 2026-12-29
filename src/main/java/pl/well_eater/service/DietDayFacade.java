@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pl.well_eater.dto.DayStatsDTO;
 import pl.well_eater.dto.DaysStatsDTO;
 import pl.well_eater.dto.DietDayDTO;
@@ -33,6 +34,7 @@ public class DietDayFacade {
     private final MealService mealService;
     private final MealFoodService mealFoodService;
 
+    @Transactional
     public DietDayDTO createDietDay(CreateDietDayRequest request, UserDetails principal) {
         requireStorable("dietDate", request.dietDate());
         if (dietDayRepository.existsByDietDateAndUsername(request.dietDate(), principal.getUsername())) {
@@ -112,6 +114,7 @@ public class DietDayFacade {
     }
 
 
+    @Transactional
     public void deleteDietDay(Long dietDayId, UserDetails principal) {
         Optional<DietDayEntity> optionalDay = dietDayRepository.findById(dietDayId);
         if (optionalDay.isEmpty()) {

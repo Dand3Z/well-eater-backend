@@ -16,6 +16,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.bcrypt.BCrypt;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import pl.well_eater.security.model.UserEntity;
@@ -460,6 +462,56 @@ class ApiTest extends IntegrationTest {
         assertStatus(call(DELETE, "/api/admin/food/delete/" + foodId, null, adminToken), 204);
         assertProblem(call(GET, "/api/user/food/get/" + foodId, null, annaToken), 404, "RESOURCE_NOT_FOUND");
         assertProblem(call(DELETE, "/api/admin/food/delete/" + foodId, null, adminToken), 404, "RESOURCE_NOT_FOUND");
+    }
+
+    // --- database failure in the middle of a save ------------------------------------------------
+
+    @Test
+    void dayIsNotStoredWithoutAllMeals() {
+        whileDatabaseRejects("INSERT ON meals", "(SELECT COUNT(*) FROM meals WHERE diet_day_id = NEW.diet_day_id) = 3", () ->
+                assertProblem(call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-12-28"), annaToken), 500, "INTERNAL_ERROR"));
+
+        assertThat(jdbc.queryForObject("select count(*) from diet_days where username = ?", Integer.class, anna)).isZero();
+        assertThat(createDay("2026-12-28").get("meals")).hasSize(5);
+    }
+
+    @Test
+    void nutritionValuesAreNotStoredWithoutProduct() {
+        int macros = count("macronutrients");
+        whileDatabaseRejects("INSERT ON foods", "NEW.name = 'Awaria'", () ->
+                assertProblem(call(POST, "/api/user/food/create", food("Awaria", 60), annaToken), 500, "INTERNAL_ERROR"));
+        assertThat(count("macronutrients")).isEqualTo(macros);
+    }
+
+    @Test
+    void failedProductChangeLeavesOldValues() {
+        long foodId = createFood("Kefir", 50);
+        assertStatus(call(PATCH, "/api/user/food/to-delete/mark/" + foodId, null, annaToken), 200);
+        String before = storedProduct(foodId);
+
+        whileDatabaseRejects("UPDATE ON foods", "NEW.name = 'Awaria'", () ->
+                assertProblem(call(PUT, "/api/user/food/update/" + foodId, food("Awaria", 99), annaToken), 500, "INTERNAL_ERROR"));
+        assertThat(storedProduct(foodId)).isEqualTo(before);
+
+        whileDatabaseRejects("UPDATE ON foods", "NEW.added_by = 'system'", () ->
+                assertProblem(call(PUT, "/api/admin/food/to-delete/unmark/" + foodId, food("Zmiana", 99), adminToken), 500, "INTERNAL_ERROR"));
+        assertThat(storedProduct(foodId)).isEqualTo(before);
+    }
+
+    private String storedProduct(long foodId) {
+        return jdbc.queryForMap("select f.name, f.added_by, f.to_delete, m.kcal from foods f join macronutrients m on m.id = f.macronutrients_id where f.id = ?", foodId).toString();
+    }
+
+    private static void whileDatabaseRejects(String operation, String condition, Runnable action) {
+        // Only root may create triggers when the binary log is enabled.
+        var root = new JdbcTemplate(new DriverManagerDataSource(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword()));
+        root.execute("CREATE TRIGGER forced_failure BEFORE " + operation + " FOR EACH ROW BEGIN IF " + condition
+                + " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced failure'; END IF; END");
+        try {
+            action.run();
+        } finally {
+            root.execute("DROP TRIGGER forced_failure");
+        }
     }
 
     // --- errors -------------------------------------------------------------------------------

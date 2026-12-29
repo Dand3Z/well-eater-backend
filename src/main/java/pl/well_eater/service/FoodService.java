@@ -1,13 +1,12 @@
 package pl.well_eater.service;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pl.well_eater.exception.ApiException;
 import pl.well_eater.exception.ErrorCode;
 import pl.well_eater.model.FoodCategory;
@@ -24,11 +23,10 @@ import pl.well_eater.security.service.ReservedUsernames;
 @RequiredArgsConstructor
 public class FoodService {
 
-    @PersistenceContext
-    private final EntityManager entityManager;
     private final FoodRepository foodRepository;
     private final MacroRepository macroRepository;
 
+    @Transactional
     public FoodEntity createFood(CreateFoodRequest request, UserDetails principal) {
         MacroEntity macro = new MacroEntity();
         macro = setMacroParams(macro, request);
@@ -37,6 +35,7 @@ public class FoodService {
         return setFoodParams(food, request, principal.getUsername(), macro);
     }
 
+    @Transactional
     public FoodEntity updateFoodById(CreateFoodRequest request, long foodId, UserDetails principal) {
         FoodEntity food = foodRepository.findById(foodId).orElseThrow(ApiException::notFound);
 
@@ -93,6 +92,7 @@ public class FoodService {
         return foodRepository.findAll(pageable);
     }
 
+    @Transactional
     public void deleteFoodById(Long foodId, UserDetails principal) {
         if(!isAdmin(principal)) {
             throw new ApiException(ErrorCode.ACCESS_DENIED);
@@ -100,6 +100,7 @@ public class FoodService {
         foodRepository.delete(getFoodById(foodId));
     }
 
+    @Transactional
     public void markFoodToDeleteById(Long foodId, UserDetails principal) {
         FoodEntity food = getFoodById(foodId);
 
@@ -111,9 +112,9 @@ public class FoodService {
         foodRepository.save(food);
     }
 
+    @Transactional
     public void unmarkFoodToDeleteById(Long foodId, CreateFoodRequest request, UserDetails principal) {
-        updateFoodById(request, foodId, principal);
-        FoodEntity food = getFoodById(foodId);
+        FoodEntity food = updateFoodById(request, foodId, principal);
         food.setToDelete(false);
         food.setAddedBy(ReservedUsernames.SYSTEM);
         foodRepository.save(food);
