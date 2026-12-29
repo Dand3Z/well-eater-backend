@@ -536,6 +536,60 @@ class ApiTest extends IntegrationTest {
         assertThat(storedProduct(foodId)).isEqualTo(before);
     }
 
+    @Test
+    void productChangeAffectsOnlyLaterMeals() {
+        long foodId = createFood("Jogurt", 60);
+        var day = createDay("2026-12-28");
+        String dayPath = "/api/user/diet-day/get/" + dayId(day);
+        var added = addToBreakfast(day, foodId, annaToken);
+        assertStatus(added, 201);
+        var before = storedDay(dayPath, annaToken);
+
+        Map<String, Object> changed = Map.of("name", "Zupa", "category", "MEAT", "type", "COMPLEX_MEAL", "unit", "ML",
+                "kcal", 90, "proteins", 7, "fats", 8, "carbs", 9);
+        assertStatus(call(PUT, "/api/user/food/update/" + foodId, changed, annaToken), 200);
+
+        assertThat(storedDay(dayPath, annaToken)).isEqualTo(before);
+        assertThat(call(GET, dayPath + "/stats", null, annaToken).getBody().at("/stats/kcal").asDouble()).isEqualTo(60);
+        assertThat(call(GET, "/api/user/diet-day/get/by-date/stats?startDate=2026-12-28&endDate=2026-12-28", null, annaToken)
+                .getBody().at("/stats/kcal").asDouble()).isEqualTo(60);
+
+        String position = "/" + added.getBody().at("/foods/0/mealFoodId").asLong();
+        var edited = call(PATCH, "/api/user/meal/edit-food" + position, Map.of("amount", 200), annaToken).getBody();
+        assertThat(edited.at("/foods/0/name").asText()).isEqualTo("Jogurt");
+        assertThat(edited.at("/stats/kcal").asDouble()).isEqualTo(120);
+
+        var later = addToBreakfast(createDay("2026-12-29"), foodId, annaToken).getBody();
+        var food = later.at("/foods/0");
+        assertThat(List.of(food.get("foodId").asLong(), food.get("name").asText(), food.get("category").asText(), food.get("foodType").asText(), food.get("unit").asText()))
+                .isEqualTo(List.of(foodId, "Zupa", "MEAT", "COMPLEX_MEAL", "ML"));
+        assertThat(food.get("macros")).extracting(JsonNode::asDouble).containsExactly(90.0, 7.0, 8.0, 9.0);
+        assertThat(later.at("/stats/kcal").asDouble()).isEqualTo(90);
+
+        assertStatus(call(DELETE, "/api/user/meal/delete-food" + position, null, annaToken), 200);
+        assertThat(addToBreakfast(day, foodId, annaToken).getBody().at("/stats/kcal").asDouble()).isEqualTo(90);
+    }
+
+    /** A meal must not mix the old name with the new calories. */
+    @Test
+    void productAddedDuringItsChangeHasOnlyNewValues() {
+        var day = createDay("2026-12-28");
+        long foodId = createFood("Stary", 60);
+        var transaction = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        var waiting = transaction.execute(status -> {
+            jdbc.update("update foods set name = 'Nowy' where id = ?", foodId);
+            var response = CompletableFuture.supplyAsync(() -> addToBreakfast(day, foodId, annaToken), THREADS);
+            assertThatThrownBy(() -> response.get(400, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            jdbc.update("update macronutrients set kcal = 90 where id = (select macronutrients_id from foods where id = ?)", foodId);
+            return response;
+        });
+        var added = waiting.join();
+        assertStatus(added, 201);
+        assertThat(added.getBody().at("/foods/0/name").asText()).isEqualTo("Nowy");
+        assertThat(added.getBody().at("/foods/0/macros/kcal").asDouble()).isEqualTo(90);
+        assertThat(call(GET, "/api/user/meal/get/" + mealId(day, "BREAKFAST"), null, annaToken).getBody()).isEqualTo(added.getBody());
+    }
+
     /** The other request starts while the archiving transaction is still open. */
     @Test
     void requestsDuringArchivingWaitForItsResult() {

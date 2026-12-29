@@ -11,7 +11,6 @@ import pl.well_eater.dto.DietMealDTO;
 import pl.well_eater.dto.MealsStatsDTO;
 import pl.well_eater.exception.ApiException;
 import pl.well_eater.model.FoodEntity;
-import pl.well_eater.model.MacroEntity;
 import pl.well_eater.model.MealEntity;
 import pl.well_eater.model.MealFoodEntity;
 import pl.well_eater.repository.MealFoodRepository;
@@ -36,7 +35,7 @@ public class MealFoodService {
         mealDTO.setMealType(meal.getType());
         if(hasFoodsAttached(meal)) {
             meal.getMealFoods().forEach(mealFood -> {
-                DietFoodDTO dietFood = mapToDietFoodDTO(mealFood.getFood(), mealFood.getId(), mealFood.getAmount());
+                DietFoodDTO dietFood = mapToDietFoodDTO(mealFood);
                 mealDTO.getFoods().add(dietFood);
             });
         }
@@ -54,27 +53,26 @@ public class MealFoodService {
                 .collect(Collectors.toSet());
     }
 
-
-
-    private DietFoodDTO mapToDietFoodDTO(FoodEntity food, long mealFoodId, double amount) {
+    /** Uses only values saved with the meal, never the current product. */
+    private DietFoodDTO mapToDietFoodDTO(MealFoodEntity mealFood) {
         DietFoodDTO foodDto = new DietFoodDTO();
-        foodDto.setFoodId(food.getId());
-        foodDto.setName(food.getName());
-        foodDto.setCategory(food.getCategory());
-        foodDto.setFoodType(food.getType());
-        foodDto.setUnit(food.getUnit());
-        foodDto.setMealFoodId(mealFoodId);
-        foodDto.setAmount(amount);
-        foodDto.setMacros(mapToDietMacroDTO(food.getMacros()));
+        foodDto.setFoodId(mealFood.getFood().getId());
+        foodDto.setName(mealFood.getFoodName());
+        foodDto.setCategory(mealFood.getFoodCategory());
+        foodDto.setFoodType(mealFood.getFoodType());
+        foodDto.setUnit(mealFood.getFoodUnit());
+        foodDto.setMealFoodId(mealFood.getId());
+        foodDto.setAmount(mealFood.getAmount());
+        foodDto.setMacros(mapToDietMacroDTO(mealFood));
         return foodDto;
     }
 
-    private DietMacroDTO mapToDietMacroDTO(MacroEntity macro) {
+    private DietMacroDTO mapToDietMacroDTO(MealFoodEntity mealFood) {
         DietMacroDTO macroDTO = new DietMacroDTO();
-        macroDTO.setKcal(macro.getKcal());
-        macroDTO.setProteins(macro.getProteins());
-        macroDTO.setFats(macro.getFats());
-        macroDTO.setCarbs(macro.getCarbs());
+        macroDTO.setKcal(mealFood.getKcal());
+        macroDTO.setProteins(mealFood.getProteins());
+        macroDTO.setFats(mealFood.getFats());
+        macroDTO.setCarbs(mealFood.getCarbs());
         return macroDTO;
     }
 
@@ -88,11 +86,7 @@ public class MealFoodService {
         if (mealFoodRepository.existsByMealAndFood(meal, food)) {
             throw ApiException.conflict();
         }
-        MealFoodEntity mealFood = new MealFoodEntity();
-        mealFood.setMeal(meal);
-        mealFood.setFood(food);
-        mealFood.setAmount(amount);
-        mealFoodRepository.save(mealFood);
+        mealFoodRepository.save(MealFoodEntity.of(meal, food, amount));
         entityManager.flush();
         entityManager.refresh(meal);
         return mapToDietMealDTO(meal);
@@ -138,11 +132,10 @@ public class MealFoodService {
     MealsStatsDTO calculateMealStats(MealEntity meal, MealsStatsDTO mealsStatsDTO) {
         meal.getMealFoods().forEach(mealFoods -> {
             double amount = mealFoods.getAmount();
-            MacroEntity currentMacro = mealFoods.getFood().getMacros();
-            mealsStatsDTO.setKcal(calculateMacroValue(mealsStatsDTO.getKcal(), currentMacro.getKcal(), amount));
-            mealsStatsDTO.setProteins(calculateMacroValue(mealsStatsDTO.getProteins(), currentMacro.getProteins(), amount));
-            mealsStatsDTO.setFats(calculateMacroValue(mealsStatsDTO.getFats(), currentMacro.getFats(), amount));
-            mealsStatsDTO.setCarbs(calculateMacroValue(mealsStatsDTO.getCarbs(), currentMacro.getCarbs(), amount));
+            mealsStatsDTO.setKcal(calculateMacroValue(mealsStatsDTO.getKcal(), mealFoods.getKcal(), amount));
+            mealsStatsDTO.setProteins(calculateMacroValue(mealsStatsDTO.getProteins(), mealFoods.getProteins(), amount));
+            mealsStatsDTO.setFats(calculateMacroValue(mealsStatsDTO.getFats(), mealFoods.getFats(), amount));
+            mealsStatsDTO.setCarbs(calculateMacroValue(mealsStatsDTO.getCarbs(), mealFoods.getCarbs(), amount));
         });
         return mealsStatsDTO;
     }

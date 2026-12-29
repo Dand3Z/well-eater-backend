@@ -98,6 +98,7 @@ class UpgradeTest extends IntegrationTest {
                 "1 2 250.0 Żurek MEAT COMPLEX_MEAL ML 61.5 3.2 0.0 4.75",
                 "1 3 10.0 Bez jednostki MILK SIMPLE_PRODUCT G 61.5 3.2 0.0 4.75",
                 "2 2 7.0 Żurek MEAT COMPLEX_MEAL ML 61.5 3.2 0.0 4.75");
+        assertThat(old.queryForList("select unit from foods order by id", String.class)).containsExactly("G", "ML", "G");
     }
 
     private static JdbcTemplate databaseOfVersion1(String name, String collation) {
