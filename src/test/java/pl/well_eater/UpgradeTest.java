@@ -6,6 +6,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -75,7 +77,9 @@ class UpgradeTest extends IntegrationTest {
         migration.migrate(flyway(old));
 
         for (String duplicate : new String[]{"diet_days (diet_date, username) values ('2026-12-29', 'JAN')",
-                "meals (type, diet_day_id) values ('LUNCH', 1)", "meal_foods (meal_id, food_id, amount) values (3, 1, 7)"}) {
+                "meals (type, diet_day_id) values ('LUNCH', 1)", 
+                "meal_foods (meal_id, food_id, amount, food_name, food_category, food_type, food_unit, kcal, proteins, fats, carbs) "
+                        + "select meal_id, food_id, amount, food_name, food_category, food_type, food_unit, kcal, proteins, fats, carbs from meal_foods where id = 1"}) {
             assertThatThrownBy(() -> old.update("insert into " + duplicate)).as(duplicate).isInstanceOf(DuplicateKeyException.class);
         }
     }
@@ -99,6 +103,27 @@ class UpgradeTest extends IntegrationTest {
                 "1 3 10.0 Bez jednostki MILK SIMPLE_PRODUCT G 61.5 3.2 0.0 4.75",
                 "2 2 7.0 Żurek MEAT COMPLEX_MEAL ML 61.5 3.2 0.0 4.75");
         assertThat(old.queryForList("select unit from foods order by id", String.class)).containsExactly("G", "ML", "G");
+    }
+
+    /** An older application may still save positions between adding the columns and requiring them. */
+    @Test
+    void fillsMissingProductValuesAndThenRequiresThem() {
+        var old = databaseOfVersion1("missing_values", "utf8mb4_0900_ai_ci");
+        addAccount(old, "jan");
+        old.update("insert into meals (type, diet_day_id) values ('LUNCH', 1), ('DINNER', 1), ('SUPPER', 1)");
+        Flyway.configure().dataSource(old.getDataSource()).target("20").load().migrate();
+        old.update("insert into meal_foods (meal_id, food_id, amount) values (1, 1, 100)");
+        old.update("insert into meal_foods (meal_id, food_id, amount, food_name, food_category, food_type, food_unit, kcal, proteins, fats, carbs) values (2, 1, 100, 'Dawna', 'MEAT', 'COMPLEX_MEAL', 'ML', 9, 8, 7, 6)");
+
+        migration.migrate(flyway(old));
+
+        assertThat(old.query("select * from meal_foods order by id", (row, index) -> String.join(" ", row.getString("food_name"), row.getString("food_category"),
+                row.getString("food_type"), row.getString("food_unit"), row.getString("kcal"), row.getString("proteins"), row.getString("fats"), row.getString("carbs"))))
+                .containsExactly("Test MILK SIMPLE_PRODUCT G 1.0 1.0 1.0 1.0", "Dawna MEAT COMPLEX_MEAL ML 9.0 8.0 7.0 6.0");
+        for (String column : new String[]{"food_name", "food_category", "food_type", "food_unit", "kcal", "proteins", "fats", "carbs"}) {
+            assertThatThrownBy(() -> old.update("update meal_foods set " + column + " = null")).as(column).isInstanceOf(DataIntegrityViolationException.class);
+        }
+        assertThatThrownBy(() -> old.update("insert into meal_foods (meal_id, food_id, amount) values (3, 1, 100)")).isInstanceOf(DataAccessException.class);
     }
 
     private static JdbcTemplate databaseOfVersion1(String name, String collation) {

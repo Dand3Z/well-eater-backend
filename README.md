@@ -148,6 +148,10 @@ COMMIT;
 
 Powtórzony posiłek usuń przez `DELETE FROM meals WHERE id = ...`, a powtórzony produkt przez `DELETE FROM meal_foods WHERE id = ...`. Jeśli obie ilości produktu były prawdziwe, najpierw wpisz ich sumę w pozycji, która zostaje.
 
+Migracje V18–V22 zapisują w każdej pozycji posiłku nazwę, jednostkę i wartości odżywcze produktu. Istniejące pozycje dostają wartości obecne w chwili aktualizacji; wcześniejszych, już nadpisanych, nie da się odtworzyć.
+
+**Powrót do wersji 1.0** wymaga przywrócenia kopii bazy sprzed aktualizacji. Stara aplikacja nie zapisuje tych wartości, więc na nowej bazie nie doda produktu do posiłku. Przed aktualizacją zatrzymaj starą aplikację, żeby po zrobieniu kopii nic już nie zapisywała.
+
 ## Limit logowań
 
 W ciągu 15 minut od pierwszej pomyłki backend dopuszcza 5 nieudanych logowań na konto z jednego adresu IP, 30 z jednego adresu i 50 na jedno konto. Potem zwraca 429 z nagłówkiem `Retry-After` (sekundy) i nie sprawdza hasła. Udane logowanie zeruje licznik konta dla tego adresu. Zalogowani użytkownicy pracują dalej.
