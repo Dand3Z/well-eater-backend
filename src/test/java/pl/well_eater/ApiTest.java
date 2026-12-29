@@ -313,6 +313,27 @@ class ApiTest extends IntegrationTest {
         assertThat(wrongPassword.getBody().toString()).isEqualTo(unknownUser.getBody().toString());
     }
 
+    @Test
+    void repeatedWrongPasswordBlocksAccountForSomeTime() {
+        for (int i = 0; i < 5; i++) {
+            // Different spellings of one name share the limit.
+            assertProblem(logIn(i % 2 == 0 ? anna : " " + anna.toUpperCase(), "wrong"), 401, "INVALID_CREDENTIALS");
+        }
+        for (String password : List.of("wrong", PASSWORD)) {
+            var blocked = logIn(anna, password);
+            assertProblem(blocked, 429, "TOO_MANY_ATTEMPTS");
+            assertThat(Integer.parseInt(blocked.getHeaders().getFirst("Retry-After"))).isBetween(800, 900);
+        }
+        assertStatus(callWithToken(annaToken), 200);
+        assertStatus(logIn(unique("nikt")), 401);
+    }
+
+    /** MySQL treats these names as equal, which would give each spelling a separate limit. */
+    @Test
+    void nameWithDifferentAccentsIsAnotherAccount() {
+        assertProblem(logIn(anna.replace("a", "\u00e1")), 401, "INVALID_CREDENTIALS");
+    }
+
     // --- catalogue ----------------------------------------------------------------------------
 
     @Test

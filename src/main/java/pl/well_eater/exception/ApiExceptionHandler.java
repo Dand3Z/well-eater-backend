@@ -33,6 +33,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return respond(exception.code, request, exception.fieldErrors);
     }
 
+    @ExceptionHandler(TooManyAttemptsException.class)
+    ResponseEntity<Object> handle(TooManyAttemptsException exception, HttpServletRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(exception.retryAfter().plusMillis(999).toSeconds()));
+        return respond(ErrorCode.TOO_MANY_ATTEMPTS, 429, headers, request, List.of());
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Object> handle(AuthenticationException exception, HttpServletRequest request) {
         if (exception instanceof InternalAuthenticationServiceException) {

@@ -79,6 +79,7 @@ Ustaw `SPRING_PROFILES_ACTIVE=prod` oraz komplet zmiennych:
 | `WELL_EATER_DATABASE_HOST`, `_PORT`, `WELL_EATER_DATABASE`, `_USER`, `_PASSWORD` | dostęp do MySQL; hasła publikowane w tym repozytorium są odrzucane |
 | `WELL_EATER_JWT_PRIVATE_KEY`, `WELL_EATER_JWT_PUBLIC_KEY` | para kluczy EC P-256, inna niż lokalna |
 | `WELL_EATER_CORS_ALLOWED_ORIGINS` | adresy frontendu po przecinku, np. `https://example.com,https://www.example.com`; tylko `https`, bez ścieżki, ukośnika na końcu i `*` |
+| `WELL_EATER_CLIENT_IP_HEADER` | nagłówek z adresem klienta, gdy przed backendem stoi proxy: za Cloudflare `CF-Connecting-IP`, za samym nginx `X-Real-IP`; bez proxy pomiń (patrz „Limit logowań”) |
 | `WELL_EATER_BACKEND_APP_PORT` | opcjonalnie, domyślnie 8080 |
 
 Przed połączeniem z bazą `ConfigurationCheck` sprawdza ustawienia. Gdy czegoś brakuje, klucze nie tworzą pary albo pochodzą z historii repozytorium, aplikacja nie startuje i wypisuje listę wszystkich problemów, bez wartości haseł i kluczy. Bez profilu obowiązują te same zasady, tylko adresy frontendu mogą używać `http`. Hasła i adresy domyślne ma wyłącznie profil `local`, którego nie można łączyć z `prod`.
@@ -124,6 +125,14 @@ UPDATE foods SET added_by = 'nowa-nazwa' WHERE CAST(added_by AS BINARY) = 'Jan';
 UPDATE users SET username = 'nowa-nazwa' WHERE CAST(username AS BINARY) = 'Jan';
 COMMIT;
 ```
+
+## Limit logowań
+
+W ciągu 15 minut od pierwszej pomyłki backend dopuszcza 5 nieudanych logowań na konto z jednego adresu IP, 30 z jednego adresu i 50 na jedno konto. Potem zwraca 429 z nagłówkiem `Retry-After` (sekundy) i nie sprawdza hasła. Udane logowanie zeruje licznik konta dla tego adresu. Zalogowani użytkownicy pracują dalej.
+
+Za proxy ustaw `WELL_EATER_CLIENT_IP_HEADER`. Bez tego backend nie zna adresów i liczy tylko 5 pomyłek na konto, więc obca osoba może na 15 minut zablokować komuś logowanie. Nagłówkowi można ufać tylko wtedy, gdy do backendu nie da się wejść z pominięciem proxy; inaczej atakujący wpisze w nim dowolny adres.
+
+Liczniki są w pamięci: restart je zeruje, a przy kilku instancjach każda liczy osobno.
 
 ## Błędy API
 

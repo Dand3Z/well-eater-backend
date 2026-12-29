@@ -44,6 +44,9 @@ jwt:
   public-key: ${WELL_EATER_JWT_PUBLIC_KEY:}
 cors:
   allowed-origins: ${WELL_EATER_CORS_ALLOWED_ORIGINS:}
+# Optional; header with the client address, set by a proxy such as Cloudflare or nginx.
+login-limit:
+  client-ip-header: ${WELL_EATER_CLIENT_IP_HEADER:}
 # Optional; used only when the database has no administrator.
 initial-admin:
   username: ${WELL_EATER_ADMIN_USERNAME:}

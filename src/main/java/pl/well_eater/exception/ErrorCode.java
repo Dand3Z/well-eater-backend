@@ -13,6 +13,7 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "Nie znaleziono", "Zasób nie istnieje lub nie masz do niego dostępu."),
     RESOURCE_CONFLICT(HttpStatus.CONFLICT, "Konflikt danych", "Taki element już istnieje."),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "Nazwa niedostępna", "Wybierz inną nazwę użytkownika."),
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Zbyt wiele prób", "Zbyt wiele nieudanych prób logowania. Spróbuj ponownie później."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Błąd serwera", "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.");
 
     final HttpStatus status;

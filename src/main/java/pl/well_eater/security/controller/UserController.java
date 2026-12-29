@@ -1,5 +1,6 @@
 package pl.well_eater.security.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pl.well_eater.exception.ApiException;
 import pl.well_eater.exception.ErrorCode;
+import pl.well_eater.security.ClientAddress;
+import pl.well_eater.security.LoginLimit;
 import pl.well_eater.security.dto.LoginRequest;
 import pl.well_eater.security.dto.SignupRequest;
 import pl.well_eater.security.dto.TokenResponse;
@@ -38,6 +41,8 @@ public class UserController {
     private final UserService userService;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final LoginLimit loginLimit;
+    private final ClientAddress clientAddress;
 
     @PostMapping("/signup")
     public ResponseEntity<?> signupUser(@Valid @RequestBody SignupRequest request) {
@@ -56,10 +61,10 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest request) {
-        Authentication account = authenticationManager.authenticate(
+    public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest request, HttpServletRequest connection) {
+        Authentication account = loginLimit.guard(request.username(), clientAddress.of(connection), () -> authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.username(), request.password())
-        );
+        ));
 
         // The stored name, which may differ in letter case from the typed one.
         Jwt token = jwtService.issueToken(account.getName());

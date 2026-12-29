@@ -117,6 +117,13 @@ class ConfigurationCheckTest {
         assertThat(failure("prod", admin("System", "long-enough-password"))).contains("must not be 'system'");
     }
 
+    @Test
+    void checksNameOfClientAddressHeader() {
+        assertThat(failure("prod", Map.of("WELL_EATER_CLIENT_IP_HEADER", "CF-Connecting-IP"))).isNull();
+        assertThat(failure("prod", Map.of("WELL_EATER_CLIENT_IP_HEADER", "CF Connecting: IP"))).contains("WELL_EATER_CLIENT_IP_HEADER");
+        assertThat(failure("prod", Map.of("WELL_EATER_CLIENT_IP_HEADER", "X-Forwarded-For"))).contains("single address");
+    }
+
     private static Map<String, String> admin(String username, String password) {
         return Map.of("WELL_EATER_ADMIN_USERNAME", username, "WELL_EATER_ADMIN_PASSWORD", password);
     }

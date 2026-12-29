@@ -110,7 +110,7 @@ class WellEaterApplicationTests extends IntegrationTest {
     void letsFrontendReadRequestIdentifier() throws Exception {
         mvc.perform(get("/api/user/food/search/by-text?text=a").header("Origin", "http://localhost:5173"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Expose-Headers", "X-Request-ID"));
+                .andExpect(header().string("Access-Control-Expose-Headers", "X-Request-ID, Retry-After"));
     }
 
     @ParameterizedTest
