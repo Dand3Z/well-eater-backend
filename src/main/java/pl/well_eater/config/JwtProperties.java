@@ -10,6 +10,8 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.interfaces.ECKey;
+import java.security.interfaces.ECPrivateKey;
+import java.security.interfaces.ECPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Duration;
@@ -30,18 +32,18 @@ public record JwtProperties(String privateKey, String publicKey, Duration expira
     private static final byte[] LEAKED_PUBLIC_KEY = Base64.getDecoder().decode(
             "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEh+rjdJXaMWbLxGCAjCiyahNjRr72VQQeIUVKMGRbUpwATSr6zYxBQlkIWskdmFgRkvGNp89Z/zmKF6ncch7v6w");
 
-    public PrivateKey signingKey() {
+    public ECPrivateKey signingKey() {
         try {
-            return requireP256(KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(decode(privateKey))));
+            return (ECPrivateKey) requireP256(KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(decode(privateKey))));
         } catch (GeneralSecurityException | IllegalArgumentException exception) {
             // Without the cause: its message may quote parts of the key.
             throw new IllegalStateException(PRIVATE_VARIABLE + " is not a Base64-encoded PKCS#8 private key for the P-256 curve");
         }
     }
 
-    public PublicKey verificationKey() {
+    public ECPublicKey verificationKey() {
         try {
-            return requireP256(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(decode(publicKey))));
+            return (ECPublicKey) requireP256(KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(decode(publicKey))));
         } catch (GeneralSecurityException | IllegalArgumentException exception) {
             throw new IllegalStateException(PUBLIC_VARIABLE + " is not a Base64-encoded X.509 public key for the P-256 curve");
         }

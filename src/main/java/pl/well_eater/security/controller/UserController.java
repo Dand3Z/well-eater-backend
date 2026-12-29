@@ -6,8 +6,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,17 +49,17 @@ public class UserController {
 
     @PostMapping("/login")
     public ResponseEntity<?> authenticateUser(@Valid @RequestBody AuthRequest request) {
-        authenticationManager.authenticate(
+        Authentication account = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
         );
 
-        String token = jwtService.generateToken(request.getUsername());
-        UserDetails userDetails = userService.loadUserByUsername(request.getUsername());
-        Set<String> roles = userDetails.getAuthorities()
+        // The stored name, which may differ in letter case from the typed one.
+        Jwt token = jwtService.issueToken(account.getName());
+        Set<String> roles = account.getAuthorities()
                 .stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toSet());
-        return ResponseEntity.ok(new TokenResponse(token, roles));
+        return ResponseEntity.ok(new TokenResponse(token.getTokenValue(), roles, token.getExpiresAt()));
     }
 
 }

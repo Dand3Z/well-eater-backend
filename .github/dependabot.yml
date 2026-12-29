@@ -18,9 +18,6 @@ updates:
       # Major upgrades are separate, planned tasks (e.g. Spring Boot 4).
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
-      # JJWT 0.12 changes the API; remove this entry after the planned migration (T17).
-      - dependency-name: 'io.jsonwebtoken:*'
-        update-types: ['version-update:semver-minor']
 
   - package-ecosystem: github-actions
     directory: /

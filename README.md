@@ -100,7 +100,7 @@ Jeśli administrator już istnieje, zmienne są ignorowane: nie zmieniają hasł
 
 ## Dostęp do API
 
-Gość może się zarejestrować, zalogować i przeszukiwać katalog czterema adresami `search/by-*`. `/api/user/**` wymaga roli `USER`, `/api/admin/**` roli `ADMIN`, a wszystkie inne adresy są zamknięte. Publiczne adresy są wymienione w `SecurityConfig`; nowy trzeba dopisać tam jawnie. Jedyną metodą uwierzytelnienia jest `Authorization: Bearer <token>`.
+Gość może się zarejestrować, zalogować i przeszukiwać katalog czterema adresami `search/by-*`. `/api/user/**` wymaga roli `USER`, `/api/admin/**` roli `ADMIN`, a wszystkie inne adresy są zamknięte. Publiczne adresy są wymienione w `SecurityConfig`; nowy trzeba dopisać tam jawnie. Jedyną metodą uwierzytelnienia jest `Authorization: Bearer <token>`. Token jest ważny 12 godzin (`jwt.expiration-time`), a logowanie zwraca ten czas w `expiresAt`. Konto i role są czytane z bazy przy każdym żądaniu, więc usunięcie konta lub odebranie roli działa od razu.
 
 CORS przepuszcza tylko adresy z `WELL_EATER_CORS_ALLOWED_ORIGINS`, bez ciasteczek, z nagłówkami żądania `Authorization` i `Content-Type`. Gdy frontend zacznie wysyłać inny nagłówek, dopisz go w `CorsConfig`.
 
@@ -153,4 +153,4 @@ Podstawa konfiguracji: [GitHub — Java with Maven](https://docs.github.com/en/a
 
 GitHub czyta ten plik **tylko z domyślnej gałęzi** (`master`), więc zmiany w nim muszą trafić także tam. Po scaleniu wersji 2.0 do `master` usuń oba wpisy `target-branch`.
 
-Duże aktualizacje (major) są pomijane, bo wymagają zmian w kodzie i mają osobne zadania. Z tego samego powodu pomijane jest JJWT 0.12+. Dependabot nie pilnuje wersji `tomcat.version` i `jackson-bom.version` w `pom.xml`: nadpisują one wersje ze Spring Boota i trzeba je sprawdzać ręcznie.
+Duże aktualizacje (major) są pomijane, bo wymagają zmian w kodzie i mają osobne zadania. Dependabot nie pilnuje wersji `tomcat.version` i `jackson-bom.version` w `pom.xml`: nadpisują one wersje ze Spring Boota i trzeba je sprawdzać ręcznie.

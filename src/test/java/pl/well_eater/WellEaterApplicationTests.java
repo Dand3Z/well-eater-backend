@@ -12,7 +12,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import pl.well_eater.dto.DietDayDTO;
 import pl.well_eater.model.MealType;
 import pl.well_eater.request.CreateDietDayRequest;
-import pl.well_eater.security.service.JwtService;
 import pl.well_eater.service.DietDayFacade;
 
 import java.time.LocalDate;
@@ -30,7 +29,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WellEaterApplicationTests extends IntegrationTest {
     @Autowired Flyway flyway;
     @Autowired DietDayFacade diary;
-    @Autowired JwtService jwt;
     @Autowired MockMvc mvc;
 
     @Test
@@ -59,12 +57,6 @@ class WellEaterApplicationTests extends IntegrationTest {
         } finally {
             diary.deleteDietDay(created.getDietDayId(), user);
         }
-    }
-
-    @Test
-    void signsAndVerifiesJwtWithIndependentTestKeys() {
-        var user = User.withUsername("jwt-test-user").password("unused").roles("USER").build();
-        assertThat(jwt.validateToken(jwt.generateToken(user.getUsername()), user)).isTrue();
     }
 
     @ParameterizedTest

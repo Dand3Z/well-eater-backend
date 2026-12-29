@@ -26,7 +26,7 @@ import java.util.Base64;
 abstract class IntegrationTest {
     private static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
             .withDatabaseName("well_eater_test");
-    private static final KeyPair JWT_KEYS = generateKeys();
+    static final KeyPair JWT_KEYS = generateKeys();
 
     static {
         MYSQL.start();
@@ -55,7 +55,7 @@ abstract class IntegrationTest {
         }
     }
 
-    private static KeyPair generateKeys() {
+    static KeyPair generateKeys() {
         try {
             var generator = KeyPairGenerator.getInstance("EC");
             generator.initialize(new ECGenParameterSpec("secp256r1"));

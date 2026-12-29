@@ -1,6 +1,7 @@
 package pl.well_eater;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,15 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import pl.well_eater.security.model.UserEntity;
 import pl.well_eater.security.service.UserService;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.security.GeneralSecurityException;
+import java.security.PrivateKey;
+import java.security.Signature;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -157,6 +166,65 @@ class ApiTest extends IntegrationTest {
         assertProblem(call(GET, "/api/user/food/get-all", null, "not-a-token"), 401, "INVALID_TOKEN");
     }
 
+    @Test
+    void loginReturnsExpirationTimeEqualToTheOneInToken() throws Exception {
+        var before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        var login = logIn(anna).getBody();
+        var claims = new ObjectMapper().readTree(Base64.getUrlDecoder().decode(login.get("token").asText().split("\\.")[1]));
+
+        assertThat(login.get("expiresAt").asText()).matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ");
+        var expiresAt = Instant.parse(login.get("expiresAt").asText());
+        assertThat(expiresAt.getEpochSecond()).isEqualTo(claims.get("exp").asLong());
+        assertThat(expiresAt).isBetween(before.plus(12, ChronoUnit.HOURS), Instant.now().plus(12, ChronoUnit.HOURS));
+        assertThat(claims.get("sub").asText()).isEqualTo(anna);
+    }
+
+    @Test
+    void loginWithDifferentLetterCaseGivesWorkingToken() {
+        String token = logIn(anna.toUpperCase()).getBody().get("token").asText();
+        var created = call(POST, "/api/user/food/create", food("Twarozek", 1), token);
+        assertStatus(created, 201);
+        assertThat(created.getBody().get("addedBy").asText()).isEqualTo(anna);
+    }
+
+    /** Header and claims written by version 1.0, so that its sessions survive the upgrade. */
+    @Test
+    void tokenIssuedByPreviousVersionStillWorks() throws Exception {
+        assertStatus(callWithToken(token("{\"alg\":\"ES256\"}", anna, 60, JWT_KEYS.getPrivate())), 200);
+    }
+
+    @Test
+    void expiredForeignAndForgedTokensAreRejected() throws Exception {
+        String es256 = "{\"alg\":\"ES256\"}";
+        var publicKey = JWT_KEYS.getPublic().getEncoded();
+        String hmacInput = encode("{\"alg\":\"HS256\"}".getBytes()) + "." + claims(anna, 60);
+        var hmac = Mac.getInstance("HmacSHA256");
+        hmac.init(new SecretKeySpec(publicKey, "HmacSHA256"));
+
+        var rejected = new ArrayList<ResponseEntity<JsonNode>>();
+        for (String token : List.of(
+                token(es256, anna, -1, JWT_KEYS.getPrivate()),
+                token(es256, anna, 60, generateKeys().getPrivate()),
+                encode("{\"alg\":\"none\"}".getBytes()) + "." + claims(anna, 60) + ".",
+                hmacInput + "." + encode(hmac.doFinal(hmacInput.getBytes())),
+                "", "null")) {
+            var response = callWithToken(token);
+            assertProblem(response, 401, "INVALID_TOKEN");
+            assertThat(response.getHeaders().get("WWW-Authenticate")).containsExactly("Bearer");
+            rejected.add(response);
+        }
+        assertThat(rejected).extracting(response -> response.getBody().get("detail")).containsOnly(rejected.get(0).getBody().get("detail"));
+    }
+
+    @Test
+    void deletedAccountAndRemovedRoleLoseAccessImmediately() {
+        jdbc.update("update users set roles = 'ROLE_USER' where roles like '%ROLE_ADMIN%'");
+        assertProblem(call(GET, "/api/admin/food/get-all-to-delete", null, adminToken), 403, "ACCESS_DENIED");
+
+        jdbc.update("delete from users where username = ?", anna);
+        assertProblem(callWithToken(annaToken), 401, "INVALID_TOKEN");
+    }
+
     // --- accounts -----------------------------------------------------------------------------
 
     @Test
@@ -187,11 +255,6 @@ class ApiTest extends IntegrationTest {
         assertThat(responses).filteredOn(response -> response.getStatusCode().value() == 409).hasSize(3);
     }
 
-    @Test
-    void tokenOfDeletedAccountIsRejected() {
-        jdbc.update("delete from users where username = ?", anna);
-        assertProblem(call(GET, "/api/user/food/get-all", null, annaToken), 401, "INVALID_TOKEN");
-    }
 
     @Test
     void loginRejectsWrongPasswordAndUnknownUserInTheSameWay() {
@@ -537,6 +600,27 @@ class ApiTest extends IntegrationTest {
                     : food("Podmiana", 1);
         }
         return call(endpoint.method(), path, body, token);
+    }
+
+    private ResponseEntity<JsonNode> callWithToken(String token) {
+        return call(GET, "/api/user/food/get-all", null, token);
+    }
+
+    private static String token(String header, String username, long secondsToExpiration, PrivateKey key) throws GeneralSecurityException {
+        String content = encode(header.getBytes()) + "." + claims(username, secondsToExpiration);
+        var signature = Signature.getInstance("SHA256withECDSAinP1363Format");
+        signature.initSign(key);
+        signature.update(content.getBytes());
+        return content + "." + encode(signature.sign());
+    }
+
+    private static String claims(String username, long secondsToExpiration) {
+        long now = Instant.now().getEpochSecond();
+        return encode("{\"sub\":\"%s\",\"iat\":%d,\"exp\":%d}".formatted(username, now - 60, now + secondsToExpiration).getBytes());
+    }
+
+    private static String encode(byte[] value) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
     }
 
     private static String unique(String name) {
