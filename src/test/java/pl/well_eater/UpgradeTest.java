@@ -80,6 +80,26 @@ class UpgradeTest extends IntegrationTest {
         }
     }
 
+    @Test
+    void savedMealsKeepCurrentValuesOfProducts() {
+        var old = databaseOfVersion1("history", "utf8mb4_0900_ai_ci");
+        addAccount(old, "jan");
+        old.update("insert into macronutrients (kcal, proteins, fats, carbs) values (61.5, 3.2, 0, 4.75)");
+        // Version 1.0 allowed a product without a unit; its column defaults to grams.
+        old.update("insert into foods (name, category, type, unit, macronutrients_id) values ('Żurek', 'MEAT', 'COMPLEX_MEAL', 'ML', 2), ('Bez jednostki', 'MILK', 'SIMPLE_PRODUCT', NULL, 2)");
+        old.update("insert into meals (type, diet_day_id) values ('LUNCH', 1), ('DINNER', 1)");
+        old.update("insert into meal_foods (meal_id, food_id, amount) values (1, 2, 250), (1, 3, 10), (2, 2, 7)");
+
+        migration.migrate(flyway(old));
+
+        assertThat(old.query("select * from meal_foods order by id", (row, index) -> String.join(" ", row.getString("meal_id"), row.getString("food_id"),
+                row.getString("amount"), row.getString("food_name"), row.getString("food_category"), row.getString("food_type"), row.getString("food_unit"),
+                row.getString("kcal"), row.getString("proteins"), row.getString("fats"), row.getString("carbs")))).containsExactly(
+                "1 2 250.0 Żurek MEAT COMPLEX_MEAL ML 61.5 3.2 0.0 4.75",
+                "1 3 10.0 Bez jednostki MILK SIMPLE_PRODUCT G 61.5 3.2 0.0 4.75",
+                "2 2 7.0 Żurek MEAT COMPLEX_MEAL ML 61.5 3.2 0.0 4.75");
+    }
+
     private static JdbcTemplate databaseOfVersion1(String name, String collation) {
         connect(MYSQL.getDatabaseName()).execute("create database " + name + " collate " + collation);
         var database = connect(name);
