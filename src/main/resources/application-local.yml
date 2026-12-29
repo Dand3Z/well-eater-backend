@@ -1,5 +1,11 @@
-spring:
-  datasource:
-    url: jdbc:mysql://${WELL_EATER_DATABASE_HOST:localhost}:${WELL_EATER_DATABASE_PORT:3306}/${WELL_EATER_DATABASE:well_eater}
-    username: ${WELL_EATER_DATABASE_USER:well_eater}
-    password: ${WELL_EATER_DATABASE_PASSWORD:local-well-eater}
+# Developer machine only. Values match compose.yml and .env.example.
+database:
+  host: ${WELL_EATER_DATABASE_HOST:localhost}
+  port: ${WELL_EATER_DATABASE_PORT:3306}
+  name: ${WELL_EATER_DATABASE:well_eater}
+  username: ${WELL_EATER_DATABASE_USER:well_eater}
+  password: ${WELL_EATER_DATABASE_PASSWORD:local-well-eater}
+  allow-public-password: true
+cors:
+  # Vite dev server and vite preview.
+  allowed-origins: ${WELL_EATER_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173}

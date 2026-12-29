@@ -66,7 +66,24 @@ Compose używa MySQL 8.4. Wolumen utworzony w MySQL 8.0 zostanie zaktualizowany 
 
 Port 3306 jest zajęty: ustaw inny `WELL_EATER_DATABASE_PORT` w `.env.local`, ponów Compose i start aplikacji. Compose udostępnia bazę wyłącznie na loopback. Host bazy dla backendu uruchamianego na komputerze to `localhost`.
 
-Poza profilem local wymagane są jawne zmienne bazy oraz obydwa klucze JWT. Port aplikacji domyślnie 8080. Danych i kluczy lokalnych nie stosuj na produkcji. Przy starcie z IDE ustaw profil local i przekaż zmienne z `.env.local` przez konfigurację uruchomienia — sam plik nie wystarczy.
+Profil `local` przyjmuje żądania z frontendu pod `http://localhost:5173`, `http://127.0.0.1:5173` i `http://localhost:4173`. Inny adres, np. inny port Vite, dopisz w `.env.local` jako `WELL_EATER_CORS_ALLOWED_ORIGINS` (lista po przecinku, zastępuje domyślną).
+
+Przy starcie z IDE ustaw profil local i przekaż zmienne z `.env.local` przez konfigurację uruchomienia — sam plik nie wystarczy.
+
+### Produkcja
+
+Ustaw `SPRING_PROFILES_ACTIVE=prod` oraz komplet zmiennych:
+
+| Zmienna | Wartość |
+|---|---|
+| `WELL_EATER_DATABASE_HOST`, `_PORT`, `WELL_EATER_DATABASE`, `_USER`, `_PASSWORD` | dostęp do MySQL; hasła publikowane w tym repozytorium są odrzucane |
+| `WELL_EATER_JWT_PRIVATE_KEY`, `WELL_EATER_JWT_PUBLIC_KEY` | para kluczy EC P-256, inna niż lokalna |
+| `WELL_EATER_CORS_ALLOWED_ORIGINS` | adresy frontendu po przecinku, np. `https://example.com,https://www.example.com`; tylko `https`, bez ścieżki, ukośnika na końcu i `*` |
+| `WELL_EATER_BACKEND_APP_PORT` | opcjonalnie, domyślnie 8080 |
+
+Przed połączeniem z bazą `ConfigurationCheck` sprawdza ustawienia. Gdy czegoś brakuje, klucze nie tworzą pary albo pochodzą z historii repozytorium, aplikacja nie startuje i wypisuje listę wszystkich problemów, bez wartości haseł i kluczy. Bez profilu obowiązują te same zasady, tylko adresy frontendu mogą używać `http`. Hasła i adresy domyślne ma wyłącznie profil `local`, którego nie można łączyć z `prod`.
+
+Jeśli serwer ma jeszcze zmienną `JWT_PUBLICKEY` z czasów wersji 1.0, musi ona zawierać ten sam klucz co `WELL_EATER_JWT_PUBLIC_KEY`, bo ma pierwszeństwo. Po wdrożeniu 2.0 można ją usunąć.
 
 ## Build i testy
 
@@ -87,7 +104,8 @@ Testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego dnia, J
 
 - Docker niedostępny: uruchom silnik Docker i sprawdź `docker info`.
 - Connection refused: sprawdź `docker compose --env-file .env.local ps` i logi `docker compose --env-file .env.local logs db`.
-- Brak placeholdera klucza/bazy: użyj skryptu startowego lub ustaw komplet zmiennych w IDE.
+- `Invalid configuration` przy starcie: ustaw wypisane zmienne; lokalnie użyj skryptu startowego lub przekaż komplet zmiennych w IDE razem z profilem `local`.
+- Przeglądarka zgłasza błąd CORS, a API odpowiada 403: dopisz adres frontendu do `WELL_EATER_CORS_ALLOWED_ORIGINS`.
 - Błąd Flyway/validate: zachowaj log i sprawdź zgodność bazy; nie usuwaj migracji ani danych jako automatycznej naprawy.
 
 ## CI backendu (GitHub Actions)

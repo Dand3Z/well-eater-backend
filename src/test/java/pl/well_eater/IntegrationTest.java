@@ -36,11 +36,13 @@ abstract class IntegrationTest {
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry properties) {
-        properties.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        properties.add("spring.datasource.username", MYSQL::getUsername);
-        properties.add("spring.datasource.password", MYSQL::getPassword);
+        properties.add("database.host", MYSQL::getHost);
+        properties.add("database.port", () -> MYSQL.getMappedPort(3306));
+        properties.add("database.name", MYSQL::getDatabaseName);
+        properties.add("database.username", MYSQL::getUsername);
+        properties.add("database.password", MYSQL::getPassword);
         properties.add("jwt.public-key", () -> Base64.getEncoder().encodeToString(JWT_KEYS.getPublic().getEncoded()));
-        properties.add("WELL_EATER_JWT_PRIVATE_KEY", () -> Base64.getEncoder().encodeToString(JWT_KEYS.getPrivate().getEncoded()));
+        properties.add("jwt.private-key", () -> Base64.getEncoder().encodeToString(JWT_KEYS.getPrivate().getEncoded()));
     }
 
     /** Real BCrypt with the lowest cost; the default one dominates the test time. */

@@ -4,3 +4,5 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+cors:
+  allowed-origins: http://localhost:5173

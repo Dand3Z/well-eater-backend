@@ -111,6 +111,15 @@ class WellEaterApplicationTests extends IntegrationTest {
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
     }
 
+    @Test
+    void rejectsRequestsFromUnknownWebsite() throws Exception {
+        mvc.perform(options("/api/auth/login")
+                        .header("Origin", "https://evil.example")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
     private static final String CHANGED_FOOD = """
             {"name":"Kefir","category":"MILK","type":"SIMPLE_PRODUCT","unit":"G","kcal":50,"proteins":3,"fats":2,"carbs":5}
             """;
