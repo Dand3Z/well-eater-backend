@@ -7,6 +7,8 @@ import pl.well_eater.exception.ApiException;
 
 public class PageConfig {
 
+    private static final int MAX_SIZE = 100;
+
     static Pageable preparePageSortedByNameAsc(int page, int size) {
         requireValidPage(page, size);
         Sort sortOrder = Sort.by(Sort.Direction.ASC, "name");
@@ -25,6 +27,13 @@ public class PageConfig {
         }
         if (size < 1) {
             throw ApiException.invalidField("size", "POSITIVE_REQUIRED", "Rozmiar strony musi być większy od zera.");
+        }
+        if (size > MAX_SIZE) {
+            throw ApiException.invalidField("size", "TOO_LARGE", "Strona może mieć najwyżej " + MAX_SIZE + " pozycji.");
+        }
+        // The database layer accepts only an int as the number of skipped rows.
+        if ((long) page * size > Integer.MAX_VALUE) {
+            throw ApiException.invalidField("page", "TOO_LARGE", "Numer strony jest za duży.");
         }
     }
 }

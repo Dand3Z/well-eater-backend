@@ -23,6 +23,7 @@ import pl.well_eater.security.service.UserService;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.security.Signature;
@@ -405,14 +406,12 @@ class ApiTest extends IntegrationTest {
     void guestCanSearchCatalogueInAllPublicWays() {
         String name = unique("Szukany");
         long foodId = createFood(name, 60);
-        for (String query : List.of("by-text?text=" + name.toUpperCase(), "by-type?type=SIMPLE_PRODUCT&size=1000",
-                "by-category?category=MILK&size=1000", "by-category-and-type?category=MILK&type=SIMPLE_PRODUCT&size=1000")) {
-            var found = call(GET, "/api/user/food/search/" + query, null, null);
-            assertStatus(found, 200);
-            assertThat(ids(found)).as(query).contains(foodId);
+        for (String query : List.of("by-text?text=" + name.toUpperCase(), "by-type?type=SIMPLE_PRODUCT",
+                "by-category?category=MILK", "by-category-and-type?category=MILK&type=SIMPLE_PRODUCT")) {
+            assertThat(allIds("/api/user/food/search/" + query, null)).as(query).contains(foodId);
         }
-        assertThat(ids(call(GET, "/api/user/food/search/by-category?category=MEAT&size=1000", null, null))).doesNotContain(foodId);
-        assertThat(ids(call(GET, "/api/user/food/get-all?size=1000", null, annaToken))).contains(foodId);
+        assertThat(allIds("/api/user/food/search/by-category?category=MEAT", null)).doesNotContain(foodId);
+        assertThat(allIds("/api/user/food/get-all?", annaToken)).contains(foodId);
     }
 
     @Test
@@ -448,7 +447,7 @@ class ApiTest extends IntegrationTest {
 
         assertStatus(call(PATCH, mark, null, annaToken), 200);
         assertThat(searchIds(name)).isEmpty();
-        assertThat(ids(call(GET, "/api/admin/food/get-all-to-delete?size=1000", null, adminToken))).contains(foodId);
+        assertThat(allIds("/api/admin/food/get-all-to-delete?", adminToken)).contains(foodId);
 
         assertStatus(call(PUT, "/api/admin/food/to-delete/unmark/" + foodId, food(name, 61), adminToken), 200);
         assertThat(searchIds(name)).containsExactly(foodId);
@@ -481,11 +480,39 @@ class ApiTest extends IntegrationTest {
 
     @Test
     void pageNumberAndSizeMustBeValid() {
-        for (String query : List.of("page=-1", "size=0")) {
-            var response = call(GET, "/api/user/food/search/by-text?text=a&" + query, null, null);
-            assertProblem(response, 400, "VALIDATION_FAILED");
-            assertThat(response.getBody().at("/fieldErrors/0/field").asText()).isEqualTo(query.split("=")[0]);
+        for (String path : List.of("/api/user/food/get-all?", "/api/user/food/search/by-text?text=a&", "/api/user/food/search/by-type?type=SIMPLE_PRODUCT&",
+                "/api/user/food/search/by-category?category=MILK&", "/api/user/food/search/by-category-and-type?category=MILK&type=SIMPLE_PRODUCT&",
+                "/api/user/food/search/created-by-me?", "/api/admin/food/get-all-to-delete?")) {
+            assertInvalidField(path + "page=-1", "page NOT_NEGATIVE_REQUIRED");
+            assertInvalidField(path + "size=0", "size POSITIVE_REQUIRED");
+            assertInvalidField(path + "size=101", "size TOO_LARGE");
+            assertInvalidField(path + "size=100&page=2147483647", "page TOO_LARGE");
+            assertStatus(call(GET, path + "size=100", null, adminToken), 200);
         }
+    }
+
+    @Test
+    void searchedTextCannotBeLongerThanProductName() {
+        assertInvalidField("/api/user/food/search/by-text?text=" + "a".repeat(61), "text TOO_LONG");
+        assertStatus(call(GET, "/api/user/food/search/by-text?text=" + "a".repeat(60), null, null), 200);
+    }
+
+    @Test
+    void dateRangeIsLimitedTo31Days() {
+        for (String path : List.of("/api/user/diet-day/get/by-date", "/api/user/diet-day/get/by-date/stats")) {
+            assertStatus(call(GET, path + "?startDate=2026-12-01&endDate=2026-12-31", null, annaToken), 200);
+            assertStatus(call(GET, path + "?startDate=2026-12-01&endDate=2026-12-01", null, annaToken), 200);
+            assertInvalidField(path + "?startDate=2026-12-01&endDate=2027-01-01", "endDate TOO_LARGE");
+            assertInvalidField(path + "?startDate=2026-12-02&endDate=2026-12-01", "endDate INVALID");
+            assertInvalidField(path + "?startDate=0999-12-31&endDate=1000-01-01", "startDate INVALID");
+            assertInvalidField(path + "?startDate=9999-12-31&endDate=%2B10000-01-01", "endDate INVALID");
+        }
+    }
+
+    private void assertInvalidField(String path, String expected) {
+        var response = http.exchange(URI.create(path), GET, request(null, adminToken), JsonNode.class);
+        assertProblem(response, 400, "VALIDATION_FAILED");
+        assertThat(fieldErrors(response)).as(path).containsExactly(expected);
     }
 
     @Test
@@ -752,6 +779,19 @@ class ApiTest extends IntegrationTest {
     private static List<Long> ids(ResponseEntity<JsonNode> page) {
         var ids = new ArrayList<Long>();
         page.getBody().get("content").forEach(item -> ids.add(item.get("id").asLong()));
+        return ids;
+    }
+
+    /** Reads all pages, because one page has at most 100 items. */
+    private List<Long> allIds(String path, String token) {
+        var ids = new ArrayList<Long>();
+        ResponseEntity<JsonNode> page;
+        int number = 0;
+        do {
+            page = call(GET, path + "&size=100&page=" + number++, null, token);
+            assertStatus(page, 200);
+            ids.addAll(ids(page));
+        } while (!page.getBody().get("last").asBoolean());
         return ids;
     }
 

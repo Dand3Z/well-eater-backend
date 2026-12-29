@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
+import pl.well_eater.exception.ApiException;
 import pl.well_eater.model.FoodCategory;
 import pl.well_eater.model.FoodEntity;
 import pl.well_eater.model.FoodType;
@@ -29,6 +30,9 @@ import static pl.well_eater.controller.PageConfig.preparePageSortedByNameAsc;
 @RestController
 @RequestMapping("/api/user/food")
 public class FoodController {
+
+    /** Length of the longest product name. */
+    private static final int MAX_SEARCHED_TEXT = 60;
 
     private final FoodService foodService;
 
@@ -91,6 +95,9 @@ public class FoodController {
     public ResponseEntity<?> searchFoodBySubstring(@RequestParam String text,
                                                    @RequestParam(defaultValue = "0") int page,
                                                    @RequestParam(defaultValue = "10") int size) {
+        if (text.length() > MAX_SEARCHED_TEXT) {
+            throw ApiException.invalidField("text", "TOO_LONG", "Szukany tekst może mieć najwyżej " + MAX_SEARCHED_TEXT + " znaków.");
+        }
         Page<FoodEntity> foodEntities = foodService.searchFoodBySubstring(text, preparePageSortedByNameAsc(page, size));
         return ResponseEntity.ok(foodEntities);
     }

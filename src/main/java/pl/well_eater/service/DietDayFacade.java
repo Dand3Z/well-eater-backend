@@ -16,6 +16,7 @@ import pl.well_eater.request.CreateDietDayRequest;
 import pl.well_eater.security.model.RoleEnum;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,12 +27,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DietDayFacade {
 
+    private static final int MAX_DAYS_IN_RANGE = 31;
+
     private final DietDayRepository dietDayRepository;
     private final MealService mealService;
     private final MealFoodService mealFoodService;
 
     public DietDayDTO createDietDay(CreateDietDayRequest request, UserDetails principal) {
-        requireStorable(request.dietDate());
+        requireStorable("dietDate", request.dietDate());
         if (dietDayRepository.existsByDietDateAndUsername(request.dietDate(), principal.getUsername())) {
             throw ApiException.conflict();
         }
@@ -65,9 +68,20 @@ public class DietDayFacade {
     }
 
     /** Range of the MySQL DATE type. */
-    private static void requireStorable(LocalDate date) {
+    private static void requireStorable(String field, LocalDate date) {
         if (date.getYear() < 1000 || date.getYear() > 9999) {
-            throw ApiException.invalidField("dietDate", "INVALID", "Nieprawidłowa data.");
+            throw ApiException.invalidField(field, "INVALID", "Nieprawidłowa data.");
+        }
+    }
+
+    private static void requireValidRange(LocalDate startDate, LocalDate endDate) {
+        requireStorable("startDate", startDate);
+        requireStorable("endDate", endDate);
+        if (endDate.isBefore(startDate)) {
+            throw ApiException.invalidField("endDate", "INVALID", "Koniec zakresu nie może być przed początkiem.");
+        }
+        if (ChronoUnit.DAYS.between(startDate, endDate) >= MAX_DAYS_IN_RANGE) {
+            throw ApiException.invalidField("endDate", "TOO_LARGE", "Zakres może obejmować najwyżej " + MAX_DAYS_IN_RANGE + " dni.");
         }
     }
 
@@ -86,6 +100,7 @@ public class DietDayFacade {
     }
 
     public Set<DietDayDTO> getDietDaysBetween(LocalDate startDate, LocalDate endDate, UserDetails principal) {
+        requireValidRange(startDate, endDate);
         Set<DietDayEntity> dietDays = dietDayRepository.findAllByDietDateBetweenAndUsername(startDate, endDate, principal.getUsername());
         Set<DietDayDTO> dietDayDTOs = mapToDietDayDtos(dietDays);
         dietDayDTOs.forEach(dietDayDto ->
@@ -132,6 +147,7 @@ public class DietDayFacade {
     }
 
     public DaysStatsDTO calculateDaysStats(LocalDate dateFrom, LocalDate dateTo, UserDetails principal) {
+        requireValidRange(dateFrom, dateTo);
         Set<DietDayEntity> dietDays = dietDayRepository.findAllByDietDateBetweenAndUsername(dateFrom, dateTo, principal.getUsername());
         DaysStatsDTO daysStatsDTO = new DaysStatsDTO(dateFrom, dateTo, new MealsStatsDTO());
         MealsStatsDTO totalStats = daysStatsDTO.getStats();
