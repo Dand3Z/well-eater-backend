@@ -8,8 +8,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import pl.well_eater.dto.MealsStatsDTO;
-import pl.well_eater.exception.EntityNotFoundException;
-import pl.well_eater.exception.UnauthorizedRequestException;
+import pl.well_eater.exception.ApiException;
 import pl.well_eater.model.DietDayEntity;
 import pl.well_eater.model.MacroEntity;
 import pl.well_eater.model.MealEntity;
@@ -53,9 +52,9 @@ public class MealService {
     }
 
     public DietMealDTO addFoodToMeal(long mealId, long foodId, double amount, UserDetails principal) {
-        MealEntity meal = mealRepository.findById(mealId).orElseThrow(EntityNotFoundException::new);
+        MealEntity meal = mealRepository.findById(mealId).orElseThrow(ApiException::notFound);
         if (!isEditableByCurrentUser(meal, principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
         return mealFoodService.addFoodToMeal(meal, foodId, amount);
     }
@@ -68,11 +67,11 @@ public class MealService {
     public DietMealDTO removeFoodFromMeal(long mealFoodId, UserDetails principal) {
         MealEntity meal = mealFoodService.findMealFor(mealFoodId);
         if (!isEditableByCurrentUser(meal, principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
         mealFoodService.removeFoodFromMeal(mealFoodId);
         entityManager.clear();
-        meal = mealRepository.findById(meal.getId()).orElseThrow(EntityNotFoundException::new);
+        meal = mealRepository.findById(meal.getId()).orElseThrow(ApiException::notFound);
 
         return mapToDietMealDTO(meal);
     }
@@ -80,7 +79,7 @@ public class MealService {
     public DietMealDTO editFoodFromMeal(long mealFoodId, double newAmount, UserDetails principal) {
         MealEntity meal = mealFoodService.findMealFor(mealFoodId);
         if (!isEditableByCurrentUser(meal, principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
         return mealFoodService.editFoodFromMeal(mealFoodId, newAmount);
     }
@@ -88,10 +87,10 @@ public class MealService {
     public DietMealDTO getMealById(long mealId, UserDetails principal) {
         Optional<MealEntity> mealOptional = mealRepository.findById(mealId);
         if (mealOptional.isEmpty()) {
-            throw new EntityNotFoundException();
+            throw ApiException.notFound();
         }
         if (!isEditableByCurrentUser(mealOptional.get(), principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
         return mealFoodService.mapToDietMealDTO(mealOptional.get());
     }

@@ -69,7 +69,7 @@ class WellEaterApplicationTests extends IntegrationTest {
     @ValueSource(strings = {"system", "SYSTEM", " system ", "syst\u00e9m", "Admin"})
     void rejectsSignupWithReservedUsername(String username) throws Exception {
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(credentials(username)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict());
         assertThat(jdbc.queryForObject("select count(*) from users where username = ?", Integer.class, username)).isZero();
     }
 
@@ -85,9 +85,9 @@ class WellEaterApplicationTests extends IntegrationTest {
         var legacySystemUser = user("system").roles("USER");
 
         mvc.perform(put("/api/user/food/update/{id}", foodId).with(legacySystemUser)
-                .contentType(MediaType.APPLICATION_JSON).content(CHANGED_FOOD)).andExpect(status().isUnauthorized());
+                .contentType(MediaType.APPLICATION_JSON).content(CHANGED_FOOD)).andExpect(status().isNotFound());
         mvc.perform(patch("/api/user/food/to-delete/mark/{id}", foodId).with(legacySystemUser))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("select name from foods where id = ? and to_delete = false", String.class, foodId))
                 .isEqualTo("Jogurt");
 

@@ -7,8 +7,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import pl.well_eater.dto.DietDayDTO;
-import pl.well_eater.exception.EntityNotFoundException;
-import pl.well_eater.exception.UnauthorizedRequestException;
 import pl.well_eater.request.CreateDietDayRequest;
 import pl.well_eater.security.CurrentUser;
 import pl.well_eater.service.DietDayFacade;
@@ -26,24 +24,14 @@ public class DietDayController {
     @PostMapping("/create")
     public ResponseEntity<?> createDietDay(@RequestBody @NotNull final CreateDietDayRequest request,
                                            @CurrentUser final UserDetails principal) {
-        try {
-            DietDayDTO dietDayDTO = dietDayFacade.createDietDay(request, principal);
-            return ResponseEntity.created(new URI("api/diet-day/get/" + dietDayDTO.getDietDayId())).body(dietDayDTO);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
+        DietDayDTO dietDayDTO = dietDayFacade.createDietDay(request, principal);
+        return ResponseEntity.created(URI.create("/api/user/diet-day/get/" + dietDayDTO.getDietDayId())).body(dietDayDTO);
     }
 
     @GetMapping("/get/{dietDayId}")
     public ResponseEntity<?> getDietDay(@Valid @PathVariable("dietDayId") final Long dietDayId,
                                            @CurrentUser final UserDetails principal) {
-        try {
-            return ResponseEntity.ok(dietDayFacade.getDietDay(dietDayId, principal));
-        } catch (EntityNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (UnauthorizedRequestException e) {
-            return ResponseEntity.status(e.getStatus()).build();
-        }
+        return ResponseEntity.ok(dietDayFacade.getDietDay(dietDayId, principal));
     }
 
     @GetMapping("/get/by-date")
@@ -56,26 +44,14 @@ public class DietDayController {
     @DeleteMapping("/delete/{dietDayId}")
     public ResponseEntity<?> deleteDietDay(@Valid @PathVariable("dietDayId") final Long dietDayId,
                                            @CurrentUser final UserDetails principal) {
-        try {
-            dietDayFacade.deleteDietDay(dietDayId, principal);
-            return ResponseEntity.noContent().build();
-        } catch (EntityNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (UnauthorizedRequestException e) {
-            return ResponseEntity.status(e.getStatus()).build();
-        }
+        dietDayFacade.deleteDietDay(dietDayId, principal);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/get/{dietDayId}/stats")
     public ResponseEntity<?> getDietDayStats(@Valid @PathVariable("dietDayId") final Long dietDayId,
                                             @CurrentUser final UserDetails principal) {
-        try {
-            return ResponseEntity.ok(dietDayFacade.calculateDayStats(dietDayId, principal));
-        } catch (EntityNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (UnauthorizedRequestException e) {
-            return ResponseEntity.status(e.getStatus()).build();
-        }
+        return ResponseEntity.ok(dietDayFacade.calculateDayStats(dietDayId, principal));
     }
 
     @GetMapping("/get/by-date/stats")

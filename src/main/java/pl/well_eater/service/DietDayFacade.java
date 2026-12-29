@@ -1,6 +1,5 @@
 package pl.well_eater.service;
 
-import jakarta.persistence.EntityExistsException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -10,8 +9,7 @@ import pl.well_eater.dto.DaysStatsDTO;
 import pl.well_eater.dto.DietDayDTO;
 import pl.well_eater.dto.DietMealDTO;
 import pl.well_eater.dto.MealsStatsDTO;
-import pl.well_eater.exception.EntityNotFoundException;
-import pl.well_eater.exception.UnauthorizedRequestException;
+import pl.well_eater.exception.ApiException;
 import pl.well_eater.model.DietDayEntity;
 import pl.well_eater.repository.DietDayRepository;
 import pl.well_eater.request.CreateDietDayRequest;
@@ -34,7 +32,7 @@ public class DietDayFacade {
 
     public DietDayDTO createDietDay(CreateDietDayRequest request, UserDetails principal) {
         if (dietDayRepository.existsByDietDateAndUsername(request.getDietDate(), principal.getUsername())) {
-            throw new EntityExistsException();
+            throw ApiException.conflict();
         }
         DietDayEntity dietDayEntity = new DietDayEntity();
         dietDayEntity.setDietDate(request.getDietDate());
@@ -68,10 +66,10 @@ public class DietDayFacade {
     public DietDayDTO getDietDay(Long dietDayId, UserDetails principal) {
         Optional<DietDayEntity> optionalDay = dietDayRepository.findById(dietDayId);
         if (optionalDay.isEmpty()) {
-            throw new EntityNotFoundException();
+            throw ApiException.notFound();
         }
         if (!isEditableByCurrentUser(optionalDay.get(), principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
         DietDayEntity dietDayEntity = optionalDay.get();
         DietDayDTO dietDayDTO = mapToDietDayDTO(dietDayEntity, mealService.mapToDietMealDTOs(dietDayEntity.getMeals()));
@@ -94,10 +92,10 @@ public class DietDayFacade {
     public void deleteDietDay(Long dietDayId, UserDetails principal) {
         Optional<DietDayEntity> optionalDay = dietDayRepository.findById(dietDayId);
         if (optionalDay.isEmpty()) {
-            throw new EntityNotFoundException();
+            throw ApiException.notFound();
         }
         if (!isEditableByCurrentUser(optionalDay.get(), principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
         dietDayRepository.deleteById(dietDayId);
     }
@@ -109,11 +107,11 @@ public class DietDayFacade {
     public DayStatsDTO calculateDayStats(Long dietDayId, UserDetails principal) {
         Optional<DietDayEntity> optionalDay = dietDayRepository.findById(dietDayId);
         if (optionalDay.isEmpty()) {
-            throw new EntityNotFoundException();
+            throw ApiException.notFound();
         }
         DietDayEntity dietDay = optionalDay.get();
         if (!isEditableByCurrentUser(dietDay, principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
         return calculateDayStats(dietDay);
     }

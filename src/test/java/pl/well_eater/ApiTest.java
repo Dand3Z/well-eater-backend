@@ -1,6 +1,7 @@
 package pl.well_eater;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -11,6 +12,7 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import pl.well_eater.security.model.UserEntity;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,15 +35,11 @@ import static org.springframework.http.HttpMethod.PUT;
 
 /**
  * Current HTTP contract, checked over a real connection with real tokens.
- * Constants named *_UNTIL_T06 record known wrong statuses; T06 replaces them with the ones from ADR 0001.
+ * Errors follow ADR 0001 in the frontend repository.
  */
 class ApiTest extends IntegrationTest {
     private static final String PASSWORD = "test-password";
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
-    private static final int VALIDATION_ERROR_UNTIL_T06 = 401;
-    private static final int MISSING_ROLE_UNTIL_T06 = 401;
-    private static final int FOREIGN_RESOURCE_UNTIL_T06 = 401;
-    private static final int SWALLOWED_ERROR_UNTIL_T06 = 500;
 
     enum Access { PUBLIC, USER, ADMIN }
 
@@ -123,20 +122,20 @@ class ApiTest extends IntegrationTest {
     @ParameterizedTest
     @MethodSource("protectedEndpoints")
     void guestIsRejected(Endpoint endpoint) {
-        assertStatus(callWithExampleData(endpoint, null), 401);
+        assertProblem(callWithExampleData(endpoint, null), 401, "AUTHENTICATION_REQUIRED");
     }
 
     @ParameterizedTest
     @MethodSource("adminEndpoints")
     void regularUserIsRejectedFromAdministration(Endpoint endpoint) {
-        assertStatus(callWithExampleData(endpoint, annaToken), MISSING_ROLE_UNTIL_T06);
+        assertProblem(callWithExampleData(endpoint, annaToken), 403, "ACCESS_DENIED");
     }
 
     @Test
     void damagedTokenIsRejected() {
         String tampered = annaToken.substring(0, annaToken.lastIndexOf('.') + 1) + bartekToken.substring(bartekToken.lastIndexOf('.') + 1);
-        assertStatus(call(GET, "/api/user/food/get-all", null, tampered), 401);
-        assertStatus(call(GET, "/api/user/food/get-all", null, "not-a-token"), 401);
+        assertProblem(call(GET, "/api/user/food/get-all", null, tampered), 401, "INVALID_TOKEN");
+        assertProblem(call(GET, "/api/user/food/get-all", null, "not-a-token"), 401, "INVALID_TOKEN");
     }
 
     // --- accounts -----------------------------------------------------------------------------
@@ -152,17 +151,39 @@ class ApiTest extends IntegrationTest {
 
     @Test
     void signupRejectsTakenNameAndBlankData() {
-        assertStatus(signUp(anna, PASSWORD), 400);
-        assertStatus(signUp(unique("ola"), " "), VALIDATION_ERROR_UNTIL_T06);
+        assertProblem(signUp(anna, PASSWORD), 409, "USERNAME_TAKEN");
+
+        var blank = call(POST, "/api/auth/signup", Map.of("username", " ", "password", ""), null);
+        assertProblem(blank, 400, "VALIDATION_FAILED");
+        assertThat(blank.getBody().get("fieldErrors")).extracting(error -> error.get("field").asText() + " " + error.get("code").asText())
+                .containsExactlyInAnyOrder("username REQUIRED", "password REQUIRED");
+    }
+
+    @Test
+    void simultaneousSignupsCreateOneAccount() {
+        String name = unique("rownolegly");
+        var responses = IntStream.range(0, 4).parallel().mapToObj(i -> signUp(name, PASSWORD)).toList();
+
+        assertThat(responses).filteredOn(response -> response.getStatusCode().value() == 201).hasSize(1);
+        assertThat(responses).filteredOn(response -> response.getStatusCode().value() == 409).hasSize(3);
+    }
+
+    @Test
+    void tokenOfDeletedAccountIsRejected() {
+        jdbc.update("delete from users where username = ?", anna);
+        assertProblem(call(GET, "/api/user/food/get-all", null, annaToken), 401, "INVALID_TOKEN");
     }
 
     @Test
     void loginRejectsWrongPasswordAndUnknownUserInTheSameWay() {
-        var wrongPassword = callText(POST, "/api/auth/login", Map.of("username", anna, "password", "wrong"), null);
-        var unknownUser = callText(POST, "/api/auth/login", Map.of("username", unique("nikt"), "password", "wrong"), null);
-        assertStatus(wrongPassword, 401);
-        assertStatus(unknownUser, 401);
-        assertThat(wrongPassword.getBody()).isEqualTo(unknownUser.getBody());
+        var wrongPassword = call(POST, "/api/auth/login", Map.of("username", anna, "password", "wrong"), null);
+        var unknownUser = call(POST, "/api/auth/login", Map.of("username", unique("nikt"), "password", "wrong"), null);
+        assertProblem(wrongPassword, 401, "INVALID_CREDENTIALS");
+        assertProblem(unknownUser, 401, "INVALID_CREDENTIALS");
+        for (var response : List.of(wrongPassword, unknownUser)) {
+            ((ObjectNode) response.getBody()).remove("requestId");
+        }
+        assertThat(wrongPassword.getBody().toString()).isEqualTo(unknownUser.getBody().toString());
     }
 
     // --- catalogue ----------------------------------------------------------------------------
@@ -177,7 +198,7 @@ class ApiTest extends IntegrationTest {
         var loaded = call(GET, "/api/user/food/get/" + id(created), null, bartekToken);
         assertStatus(loaded, 200);
         assertThat(loaded.getBody()).isEqualTo(created.getBody());
-        assertStatus(call(GET, "/api/user/food/get/999999999", null, annaToken), 404);
+        assertProblem(call(GET, "/api/user/food/get/999999999", null, annaToken), 404, "RESOURCE_NOT_FOUND");
     }
 
     @Test
@@ -185,14 +206,14 @@ class ApiTest extends IntegrationTest {
         long foodId = createFood("Kefir", 50);
         String path = "/api/user/food/update/" + foodId;
 
-        assertStatus(call(PUT, path, food("Podmiana", 1), bartekToken), FOREIGN_RESOURCE_UNTIL_T06);
+        assertProblem(call(PUT, path, food("Podmiana", 1), bartekToken), 404, "RESOURCE_NOT_FOUND");
         assertThat(foodName(foodId)).isEqualTo("Kefir");
 
         assertStatus(call(PUT, path, food("Kefir naturalny", 55), annaToken), 200);
         var byAdmin = call(PUT, path, food("Kefir owocowy", 70), adminToken);
         assertStatus(byAdmin, 200);
         assertThat(byAdmin.getBody().at("/macros/kcal").asDouble()).isEqualTo(70);
-        assertStatus(call(PUT, "/api/user/food/update/999999999", food("Nic", 1), annaToken), 404);
+        assertProblem(call(PUT, "/api/user/food/update/999999999", food("Nic", 1), annaToken), 404, "RESOURCE_NOT_FOUND");
     }
 
     @Test
@@ -237,7 +258,7 @@ class ApiTest extends IntegrationTest {
         long foodId = createFood(name, 60);
         String mark = "/api/user/food/to-delete/mark/" + foodId;
 
-        assertStatus(call(PATCH, mark, null, bartekToken), FOREIGN_RESOURCE_UNTIL_T06);
+        assertProblem(call(PATCH, mark, null, bartekToken), 404, "RESOURCE_NOT_FOUND");
         assertThat(searchIds(name)).containsExactly(foodId);
 
         assertStatus(call(PATCH, mark, null, annaToken), 200);
@@ -253,7 +274,57 @@ class ApiTest extends IntegrationTest {
     void adminCanDeleteUnusedProduct() {
         long foodId = createFood("Zbedny", 60);
         assertStatus(call(DELETE, "/api/admin/food/delete/" + foodId, null, adminToken), 204);
-        assertStatus(call(GET, "/api/user/food/get/" + foodId, null, annaToken), 404);
+        assertProblem(call(GET, "/api/user/food/get/" + foodId, null, annaToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(DELETE, "/api/admin/food/delete/" + foodId, null, adminToken), 404, "RESOURCE_NOT_FOUND");
+    }
+
+    // --- errors -------------------------------------------------------------------------------
+
+    @Test
+    void unreadableRequestsAreRejectedWithoutTechnicalDetails() {
+        for (var response : List.of(
+                call(POST, "/api/user/food/create", "{\"name\":", annaToken),
+                call(POST, "/api/user/food/create", Map.of("name", "X", "category", "SECRET-VALUE"), annaToken),
+                call(POST, "/api/user/diet-day/create", Map.of("dietDate", "SECRET-VALUE"), annaToken),
+                call(GET, "/api/user/food/get/SECRET-VALUE", null, annaToken),
+                call(GET, "/api/user/food/search/by-type?type=SECRET-VALUE", null, null),
+                call(GET, "/api/user/diet-day/get/by-date?startDate=2026-12-28", null, annaToken))) {
+            assertProblem(response, 400, "MALFORMED_REQUEST");
+            assertThat(response.getBody().get("detail").asText()).doesNotContain("SECRET-VALUE", "Exception", "pl.well_eater");
+        }
+    }
+
+    @Test
+    void pageNumberAndSizeMustBeValid() {
+        for (String query : List.of("page=-1", "size=0")) {
+            var response = call(GET, "/api/user/food/search/by-text?text=a&" + query, null, null);
+            assertProblem(response, 400, "VALIDATION_FAILED");
+            assertThat(response.getBody().at("/fieldErrors/0/field").asText()).isEqualTo(query.split("=")[0]);
+        }
+    }
+
+    @Test
+    void errorsRaisedOutsideControllersUseTheSameFormat() {
+        assertProblem(call(PUT, "/api/auth/login", Map.of(), null), 405, "MALFORMED_REQUEST");
+        assertProblem(call(GET, "/api/user/food/get/1;x=1", null, annaToken), 400, "MALFORMED_REQUEST");
+        assertProblem(call(GET, "/api/unknown", null, null), 401, "AUTHENTICATION_REQUIRED");
+    }
+
+    @Test
+    void problemPointsToPathWithoutQueryAndAsksForBearerToken() {
+        var response = call(GET, "/api/user/food/get-all?page=0", null, null);
+        assertThat(response.getBody().get("instance").asText()).isEqualTo("/api/user/food/get-all");
+        assertThat(response.getHeaders().getFirst("WWW-Authenticate")).isEqualTo("Bearer");
+    }
+
+    @Test
+    void createdResourcesPointToTheirAddress() {
+        var food = call(POST, "/api/user/food/create", food("Adres", 1), annaToken);
+        var day = call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-12-28"), annaToken);
+        var meal = call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId(day.getBody(), "LUNCH"), "foodId", id(food), "amount", 1), annaToken);
+        for (var created : List.of(food, day, meal)) {
+            assertStatus(call(GET, created.getHeaders().getLocation().getPath(), null, annaToken), 200);
+        }
     }
 
     // --- diary --------------------------------------------------------------------------------
@@ -265,7 +336,7 @@ class ApiTest extends IntegrationTest {
         assertThat(day.getBody().get("date").asText()).isEqualTo("2026-12-28");
         assertThat(day.getBody().get("meals")).extracting(meal -> meal.get("mealType").asText())
                 .containsExactlyInAnyOrder("BREAKFAST", "LUNCH", "DINNER", "SNACK", "SUPPER");
-        assertStatus(call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-12-28"), annaToken), SWALLOWED_ERROR_UNTIL_T06);
+        assertProblem(call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-12-28"), annaToken), 409, "RESOURCE_CONFLICT");
         assertStatus(call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-12-28"), bartekToken), 201);
     }
 
@@ -279,11 +350,11 @@ class ApiTest extends IntegrationTest {
         assertStatus(added, 201);
         assertThat(added.getBody().at("/stats/kcal").asDouble()).isEqualTo(90);
         assertThat(added.getBody().at("/stats/proteins").asDouble()).isEqualTo(6);
-        assertStatus(call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId, "foodId", foodId, "amount", 1), annaToken), SWALLOWED_ERROR_UNTIL_T06);
+        assertProblem(call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId, "foodId", foodId, "amount", 1), annaToken), 409, "RESOURCE_CONFLICT");
         long mealFoodId = added.getBody().at("/foods/0/mealFoodId").asLong();
 
         var edited = call(PATCH, "/api/user/meal/edit-food/" + mealFoodId, Map.of("amount", 200), annaToken);
-        assertStatus(edited, 201);
+        assertStatus(edited, 200);
         assertThat(edited.getBody().at("/stats/kcal").asDouble()).isEqualTo(120);
         assertThat(call(GET, "/api/user/diet-day/get/" + dayId(day), null, annaToken).getBody().at("/stats/stats/kcal").asDouble()).isEqualTo(120);
         assertThat(call(GET, "/api/user/diet-day/get/" + dayId(day) + "/stats", null, annaToken).getBody().at("/stats/kcal").asDouble()).isEqualTo(120);
@@ -323,13 +394,13 @@ class ApiTest extends IntegrationTest {
         long mealFoodId = meal.getBody().at("/foods/0/mealFoodId").asLong();
         long otherFoodId = createFood("Maslo", 700);
 
-        assertStatus(call(GET, "/api/user/diet-day/get/" + dayId(day), null, bartekToken), FOREIGN_RESOURCE_UNTIL_T06);
-        assertStatus(call(GET, "/api/user/diet-day/get/" + dayId(day) + "/stats", null, bartekToken), FOREIGN_RESOURCE_UNTIL_T06);
-        assertStatus(call(DELETE, "/api/user/diet-day/delete/" + dayId(day), null, bartekToken), FOREIGN_RESOURCE_UNTIL_T06);
-        assertStatus(call(GET, "/api/user/meal/get/" + mealId, null, bartekToken), FOREIGN_RESOURCE_UNTIL_T06);
-        assertStatus(call(DELETE, "/api/user/meal/delete-food/" + mealFoodId, null, bartekToken), FOREIGN_RESOURCE_UNTIL_T06);
-        assertStatus(call(PATCH, "/api/user/meal/edit-food/" + mealFoodId, Map.of("amount", 1), bartekToken), SWALLOWED_ERROR_UNTIL_T06);
-        assertStatus(call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId, "foodId", otherFoodId, "amount", 1), bartekToken), SWALLOWED_ERROR_UNTIL_T06);
+        assertProblem(call(GET, "/api/user/diet-day/get/" + dayId(day), null, bartekToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(GET, "/api/user/diet-day/get/" + dayId(day) + "/stats", null, bartekToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(DELETE, "/api/user/diet-day/delete/" + dayId(day), null, bartekToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(GET, "/api/user/meal/get/" + mealId, null, bartekToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(DELETE, "/api/user/meal/delete-food/" + mealFoodId, null, bartekToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(PATCH, "/api/user/meal/edit-food/" + mealFoodId, Map.of("amount", 1), bartekToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId, "foodId", otherFoodId, "amount", 1), bartekToken), 404, "RESOURCE_NOT_FOUND");
 
         assertThat(call(GET, "/api/user/meal/get/" + mealId, null, annaToken).getBody()).isEqualTo(meal.getBody());
         assertStatus(call(GET, "/api/user/diet-day/get/" + dayId(day), null, adminToken), 200);
@@ -339,22 +410,22 @@ class ApiTest extends IntegrationTest {
     void ownerCanDeleteDayWithItsMeals() {
         var day = createDay("2026-12-28");
         assertStatus(call(DELETE, "/api/user/diet-day/delete/" + dayId(day), null, annaToken), 204);
-        assertStatus(call(GET, "/api/user/diet-day/get/" + dayId(day), null, annaToken), 404);
+        assertProblem(call(GET, "/api/user/diet-day/get/" + dayId(day), null, annaToken), 404, "RESOURCE_NOT_FOUND");
         assertThat(jdbc.queryForObject("select count(*) from meals where diet_day_id = ?", Integer.class, dayId(day))).isZero();
     }
 
     @Test
     void missingDiaryResourcesAreNotFound() {
-        assertStatus(call(GET, "/api/user/meal/get/999999999", null, annaToken), 404);
-        assertStatus(call(DELETE, "/api/user/meal/delete-food/999999999", null, annaToken), 404);
-        assertStatus(call(DELETE, "/api/user/diet-day/delete/999999999", null, annaToken), 404);
-        assertStatus(call(GET, "/api/user/diet-day/get/999999999/stats", null, annaToken), 404);
+        assertProblem(call(GET, "/api/user/meal/get/999999999", null, annaToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(DELETE, "/api/user/meal/delete-food/999999999", null, annaToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(DELETE, "/api/user/diet-day/delete/999999999", null, annaToken), 404, "RESOURCE_NOT_FOUND");
+        assertProblem(call(GET, "/api/user/diet-day/get/999999999/stats", null, annaToken), 404, "RESOURCE_NOT_FOUND");
     }
 
     // --- helpers ------------------------------------------------------------------------------
 
     /** Valid parameters, so that a rejection comes from access rules and not from an incomplete request. */
-    private ResponseEntity<String> callWithExampleData(Endpoint endpoint, String token) {
+    private ResponseEntity<JsonNode> callWithExampleData(Endpoint endpoint, String token) {
         long foodId = createFood("Cel", 60);
         var day = createDay("2026-01-01");
         String path = endpoint.path().replace("{foodId}", "" + foodId).replace("{dietDayId}", "" + dayId(day))
@@ -368,7 +439,7 @@ class ApiTest extends IntegrationTest {
                     : path.contains("meal") ? Map.of("mealId", mealId(day, "LUNCH"), "foodId", foodId, "amount", 1)
                     : food("Podmiana", 1);
         }
-        return callText(endpoint.method(), path, body, token);
+        return call(endpoint.method(), path, body, token);
     }
 
     private static String unique(String name) {
@@ -380,8 +451,8 @@ class ApiTest extends IntegrationTest {
                 "kcal", kcal, "proteins", 4, "fats", 2, "carbs", 6);
     }
 
-    private ResponseEntity<String> signUp(String username, String password) {
-        return callText(POST, "/api/auth/signup", Map.of("username", username, "password", password), null);
+    private ResponseEntity<JsonNode> signUp(String username, String password) {
+        return call(POST, "/api/auth/signup", Map.of("username", username, "password", password), null);
     }
 
     private ResponseEntity<JsonNode> logIn(String username) {
@@ -440,12 +511,11 @@ class ApiTest extends IntegrationTest {
         return http.exchange(path, method, request(body, token), JsonNode.class);
     }
 
-    private ResponseEntity<String> callText(HttpMethod method, String path, Object body, String token) {
-        return http.exchange(path, method, request(body, token), String.class);
-    }
-
     private static HttpEntity<Object> request(Object body, String token) {
         var headers = new HttpHeaders();
+        if (body != null) {
+            headers.setContentType(MediaType.APPLICATION_JSON);
+        }
         if (token != null) {
             headers.setBearerAuth(token);
         }
@@ -454,5 +524,17 @@ class ApiTest extends IntegrationTest {
 
     private static void assertStatus(ResponseEntity<?> response, int expected) {
         assertThat(response.getStatusCode().value()).as("%s", response.getBody()).isEqualTo(expected);
+    }
+
+    private static void assertProblem(ResponseEntity<JsonNode> response, int status, String code) {
+        assertStatus(response, status);
+        var problem = response.getBody();
+        assertThat(problem.get("code").asText()).isEqualTo(code);
+        assertThat(problem.get("status").asInt()).isEqualTo(status);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(problem.fieldNames()).toIterable().containsExactlyInAnyOrder(
+                "type", "title", "status", "detail", "instance", "code", "requestId", "fieldErrors");
+        assertThat(problem.get("fieldErrors").isArray()).isTrue();
+        assertThat(problem.get("requestId").asText()).isNotBlank().isEqualTo(response.getHeaders().getFirst("X-Request-ID"));
     }
 }

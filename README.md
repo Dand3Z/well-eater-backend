@@ -98,6 +98,14 @@ Lokalnie dopisz je do `.env.local`, na serwerze do pliku ze zmiennymi usługi. P
 
 Jeśli administrator już istnieje, zmienne są ignorowane: nie zmieniają hasła ani nie dodają kolejnego konta. Jeśli nazwa należy do zwykłego użytkownika, aplikacja nie startuje, zamiast nadać mu uprawnienia.
 
+## Błędy API
+
+Każdy błąd ma format `application/problem+json` z polami `status`, `code`, `detail`, `fieldErrors` i `requestId`. Kody i znaczenie opisuje ADR 0001 w repozytorium frontendu (`docs/adr/0001-refactor-contracts.md`), a ich lista jest w `ErrorCode`.
+
+W kodzie rzucaj `ApiException`; kontrolery nie potrzebują `try/catch`, bo odpowiedzi tworzy `ApiExceptionHandler`. Cudzy zasób zwraca 404, żeby nie ujawniać, że istnieje.
+
+`requestId` jest też w nagłówku `X-Request-ID` i w każdej linii logu z tego żądania. Gdy użytkownik zgłosi błąd 500, znajdź po nim przyczynę: `journalctl -u welleater | grep <requestId>`.
+
 ## Build i testy
 
 ```sh
@@ -111,7 +119,7 @@ Testy aktywują profil `test` przez Surefire. Wymagają działającego Dockera (
 
 Testy nie wczytują `.env.local` i nie korzystają z lokalnej ani produkcyjnej bazy. Adres i hasło dostarcza kontener, para kluczy JWT powstaje w pamięci JVM. Brak Dockera oznacza błąd testów, a nie ich pominięcie. Flyway wykonuje rzeczywiste migracje; Hibernate używa `validate`, nigdy nie tworzy schematu za migracje. Profil testowy znajduje się wyłącznie w `src/test/resources`, poza artefaktem aplikacji.
 
-Testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego dnia, JWT oraz wszystkie endpointy HTTP z perspektywy gościa, dwóch użytkowników i administratora (`ApiTest`). Nowy endpoint trzeba dopisać do listy `ENDPOINTS` w `ApiTest` razem z regułą dostępu, inaczej test nie przejdzie. Stałe `*_UNTIL_T06` oznaczają znane błędne statusy, które poprawi zadanie T06. Klasy testów z bazą rozszerzają `IntegrationTest`. Ochronę transakcji, współbieżność i aktualizacje schematu wprowadzane przez kolejne taski należy testować w tych taskach. Wzorzec użycia kontenera: [dokumentacja Testcontainers MySQL](https://java.testcontainers.org/modules/databases/mysql/).
+Testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego dnia, JWT oraz wszystkie endpointy HTTP z perspektywy gościa, dwóch użytkowników i administratora (`ApiTest`). Nowy endpoint trzeba dopisać do listy `ENDPOINTS` w `ApiTest` razem z regułą dostępu, inaczej test nie przejdzie. Klasy testów z bazą rozszerzają `IntegrationTest`. Ochronę transakcji, współbieżność i aktualizacje schematu wprowadzane przez kolejne taski należy testować w tych taskach. Wzorzec użycia kontenera: [dokumentacja Testcontainers MySQL](https://java.testcontainers.org/modules/databases/mysql/).
 
 ## Problemy
 

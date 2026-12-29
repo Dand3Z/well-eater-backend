@@ -8,7 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
-import pl.well_eater.exception.UnauthorizedRequestException;
+import pl.well_eater.exception.ApiException;
+import pl.well_eater.exception.ErrorCode;
 import pl.well_eater.model.FoodCategory;
 import pl.well_eater.model.FoodEntity;
 import pl.well_eater.model.FoodType;
@@ -16,7 +17,6 @@ import pl.well_eater.model.MacroEntity;
 import pl.well_eater.repository.FoodRepository;
 import pl.well_eater.repository.MacroRepository;
 import pl.well_eater.request.CreateFoodRequest;
-import pl.well_eater.exception.EntityNotFoundException;
 import pl.well_eater.security.model.RoleEnum;
 import pl.well_eater.security.service.ReservedUsernames;
 
@@ -38,10 +38,10 @@ public class FoodService {
     }
 
     public FoodEntity updateFoodById(CreateFoodRequest request, long foodId, UserDetails principal) {
-        FoodEntity food = foodRepository.findById(foodId).orElseThrow(EntityNotFoundException::new);
+        FoodEntity food = foodRepository.findById(foodId).orElseThrow(ApiException::notFound);
 
         if(!isEditableByCurrentUser(food, principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
 
         MacroEntity macro = food.getMacros();
@@ -86,7 +86,7 @@ public class FoodService {
     }
 
     public FoodEntity getFoodById(Long foodId) {
-        return foodRepository.findById(foodId).orElseThrow(EntityNotFoundException::new);
+        return foodRepository.findById(foodId).orElseThrow(ApiException::notFound);
     }
 
     public Page<FoodEntity> getAllFoods(Pageable pageable) {
@@ -95,16 +95,16 @@ public class FoodService {
 
     public void deleteFoodById(Long foodId, UserDetails principal) {
         if(!isAdmin(principal)) {
-            throw new UnauthorizedRequestException();
+            throw new ApiException(ErrorCode.ACCESS_DENIED);
         }
-        foodRepository.deleteById(foodId);
+        foodRepository.delete(getFoodById(foodId));
     }
 
     public void markFoodToDeleteById(Long foodId, UserDetails principal) {
         FoodEntity food = getFoodById(foodId);
 
         if(!isEditableByCurrentUser(food, principal)) {
-            throw new UnauthorizedRequestException();
+            throw ApiException.notFound();
         }
 
         food.setToDelete(true);
@@ -141,7 +141,7 @@ public class FoodService {
 
     public Page<FoodEntity> getAllMarkedToDelete(UserDetails principal, Pageable pageable) {
         if(!isAdmin(principal)) {
-            throw new UnauthorizedRequestException();
+            throw new ApiException(ErrorCode.ACCESS_DENIED);
         }
         return foodRepository.findAllByToDelete(true, pageable);
     }

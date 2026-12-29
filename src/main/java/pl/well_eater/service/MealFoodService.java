@@ -1,6 +1,5 @@
 package pl.well_eater.service;
 
-import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
@@ -10,7 +9,7 @@ import pl.well_eater.dto.DietFoodDTO;
 import pl.well_eater.dto.DietMacroDTO;
 import pl.well_eater.dto.DietMealDTO;
 import pl.well_eater.dto.MealsStatsDTO;
-import pl.well_eater.exception.EntityNotFoundException;
+import pl.well_eater.exception.ApiException;
 import pl.well_eater.model.FoodEntity;
 import pl.well_eater.model.MacroEntity;
 import pl.well_eater.model.MealEntity;
@@ -87,7 +86,7 @@ public class MealFoodService {
     public DietMealDTO addFoodToMeal(MealEntity meal, Long foodId, double amount) {
         FoodEntity food = foodService.getFoodById(foodId);
         if (mealFoodRepository.existsByMealAndFood(meal, food)) {
-            throw new EntityExistsException();
+            throw ApiException.conflict();
         }
         MealFoodEntity mealFood = new MealFoodEntity();
         mealFood.setMeal(meal);
@@ -102,7 +101,7 @@ public class MealFoodService {
     MealEntity findMealFor(long mealFoodId) {
         Optional<MealFoodEntity> mealFood = mealFoodRepository.findById(mealFoodId);
         if (mealFood.isEmpty()) {
-            throw new EntityNotFoundException();
+            throw ApiException.notFound();
         }
         return mealFood.get().getMeal();
     }
@@ -115,7 +114,7 @@ public class MealFoodService {
     public DietMealDTO editFoodFromMeal(long mealFoodId, double newAmount){
         Optional<MealFoodEntity> mealFood = mealFoodRepository.findById(mealFoodId);
         if (mealFood.isEmpty()) {
-            throw new EntityNotFoundException();
+            throw ApiException.notFound();
         }
         MealFoodEntity mealFoodEntity = mealFood.get();
         mealFoodEntity.setAmount(newAmount);

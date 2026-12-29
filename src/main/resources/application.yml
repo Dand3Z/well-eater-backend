@@ -4,6 +4,8 @@ server:
   tomcat:
     uri-encoding: UTF-8
 logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
   level:
     root: INFO
 spring:

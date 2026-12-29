@@ -15,8 +15,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
-import pl.well_eater.exception.EntityNotFoundException;
-import pl.well_eater.exception.UnauthorizedRequestException;
 import pl.well_eater.model.FoodCategory;
 import pl.well_eater.model.FoodEntity;
 import pl.well_eater.model.FoodType;
@@ -38,22 +36,14 @@ public class FoodController {
     @PostMapping("/create")
     public ResponseEntity<?> createNewFood(@RequestBody @NotNull final CreateFoodRequest request,
                                           @CurrentUser final UserDetails principal) {
-        try {
-            FoodEntity food = foodService.createFood(request, principal);
-            return ResponseEntity.created(new URI("/api/food/get/" + food.getId())).body(food);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
+        FoodEntity food = foodService.createFood(request, principal);
+        return ResponseEntity.created(URI.create("/api/user/food/get/" + food.getId())).body(food);
     }
 
     @GetMapping("/get/{foodId}")
     public ResponseEntity<?> getFoodById(@Valid @PathVariable("foodId") final Long foodId) {
-        try {
-            FoodEntity food = foodService.getFoodById(foodId);
-            return ResponseEntity.ok(food);
-        } catch (EntityNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        }
+        FoodEntity food = foodService.getFoodById(foodId);
+        return ResponseEntity.ok(food);
     }
 
     @PutMapping("/update/{foodId}")
@@ -61,14 +51,8 @@ public class FoodController {
                                             @Valid @PathVariable("foodId") final Long foodId,
                                             @CurrentUser final UserDetails principal
                                             ) {
-        try {
-            FoodEntity food = foodService.updateFoodById(request, foodId, principal);
-            return ResponseEntity.ok(food);
-        } catch (EntityNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (UnauthorizedRequestException e) {
-            return ResponseEntity.status(e.getStatus()).build();
-        }
+        FoodEntity food = foodService.updateFoodById(request, foodId, principal);
+        return ResponseEntity.ok(food);
     }
 
     @GetMapping("/search/by-category")
@@ -123,13 +107,7 @@ public class FoodController {
     @PatchMapping("/to-delete/mark/{foodId}")
     public ResponseEntity<?> markFoodToDelete(@Valid @PathVariable("foodId") final Long foodId,
                                               @CurrentUser final UserDetails principal) {
-        try {
-            foodService.markFoodToDeleteById(foodId, principal);
-            return ResponseEntity.ok().build();
-        } catch (EntityNotFoundException e) {
-            return ResponseEntity.notFound().build();
-        } catch (UnauthorizedRequestException e) {
-            return ResponseEntity.status(e.getStatus()).build();
-        }
+        foodService.markFoodToDeleteById(foodId, principal);
+        return ResponseEntity.ok().build();
     }
 }
