@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import pl.well_eater.config.InvalidConfigurationException;
@@ -14,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Upgrades separate databases that contain accounts created by version 1.0. */
-class UsernameMigrationTest extends IntegrationTest {
+class UpgradeTest extends IntegrationTest {
     @Autowired FlywayMigrationStrategy migration;
 
     @Test
@@ -48,8 +49,35 @@ class UsernameMigrationTest extends IntegrationTest {
         assertThat(old.queryForObject("select max(cast(version as unsigned)) from flyway_schema_history", Integer.class)).isEqualTo(12);
 
         old.update("update users set username = 'jan2' where username = ?", secondName);
+        old.update("update diet_days set username = 'jan2' where username = ?", secondName);
         migration.migrate(flyway(old));
         assertThat(old.queryForList("select username from users", String.class)).containsExactlyInAnyOrder("jan", "jan2");
+    }
+
+    @Test
+    void reportsDuplicatesInsteadOfDeletingThem() {
+        var old = databaseOfVersion1("duplicates", "utf8mb4_0900_ai_ci");
+        addAccount(old, "jan");
+        old.update("insert into diet_days (diet_date, username) values ('2026-12-29', 'Jan '), ('2026-12-30', 'jan')");
+        old.update("insert into meals (type, diet_day_id) values ('LUNCH', 1), ('LUNCH', 1), ('DINNER', 1), ('LUNCH', 3)");
+        old.update("insert into meal_foods (meal_id, food_id, amount) values (3, 1, 100), (3, 1, 50), (4, 1, 100)");
+
+        assertThatThrownBy(() -> migration.migrate(flyway(old))).isInstanceOf(InvalidConfigurationException.class)
+                .hasMessageContaining("diet_days with id 1, 2").hasMessageContaining("meals with id 1, 2")
+                .hasMessageContaining("meal_foods with id 1, 2").hasMessageNotContaining("id 1, 2, 3");
+        assertThat(old.queryForObject("select max(cast(version as unsigned)) from flyway_schema_history", Integer.class)).isEqualTo(12);
+        assertThat(old.queryForObject("select (select count(*) from diet_days) + (select count(*) from meals) + (select count(*) from meal_foods)", Integer.class))
+                .isEqualTo(3 + 4 + 3);
+
+        old.update("delete from meal_foods where id = 2");
+        old.update("delete from meals where id = 2");
+        old.update("delete from diet_days where id = 2");
+        migration.migrate(flyway(old));
+
+        for (String duplicate : new String[]{"diet_days (diet_date, username) values ('2026-12-29', 'JAN')",
+                "meals (type, diet_day_id) values ('LUNCH', 1)", "meal_foods (meal_id, food_id, amount) values (3, 1, 7)"}) {
+            assertThatThrownBy(() -> old.update("insert into " + duplicate)).as(duplicate).isInstanceOf(DuplicateKeyException.class);
+        }
     }
 
     private static JdbcTemplate databaseOfVersion1(String name, String collation) {

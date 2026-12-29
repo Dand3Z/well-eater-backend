@@ -37,7 +37,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -54,6 +59,7 @@ import static org.springframework.http.HttpMethod.PUT;
  */
 class ApiTest extends IntegrationTest {
     private static final String PASSWORD = "test-password";
+    private static final ExecutorService THREADS = Executors.newFixedThreadPool(6);
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
 
     enum Access { PUBLIC, USER, ADMIN }
@@ -668,6 +674,37 @@ class ApiTest extends IntegrationTest {
             }
         });
         assertThat(call(GET, "/api/user/meal/get/" + mealId, null, annaToken).getBody()).isEqualTo(added.getBody());
+    }
+
+    @Test
+    void simultaneousRequestsDoNotCreateDuplicates() {
+        for (int round = 1; round <= 5; round++) {
+            String date = "2026-11-0" + round;
+            assertThat(statusesOfParallel(() -> call(POST, "/api/user/diet-day/create", Map.of("dietDate", date), annaToken)))
+                    .containsExactlyInAnyOrder(201, 409, 409, 409, 409, 409);
+        }
+
+        long mealId = mealId(createDay("2026-12-28"), "BREAKFAST");
+        for (int round = 1; round <= 5; round++) {
+            long foodId = createFood("Rownolegly " + round, 60);
+            assertThat(statusesOfParallel(() -> call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId, "foodId", foodId, "amount", 10), annaToken)))
+                    .containsExactlyInAnyOrder(201, 409, 409, 409, 409, 409);
+        }
+        assertThat(call(GET, "/api/user/meal/get/" + mealId, null, annaToken).getBody().get("foods")).hasSize(5);
+    }
+
+    private static List<Integer> statusesOfParallel(Supplier<ResponseEntity<JsonNode>> request) {
+        var start = new CountDownLatch(1);
+        var requests = IntStream.range(0, 6).mapToObj(i -> CompletableFuture.supplyAsync(() -> {
+            try {
+                start.await();
+            } catch (InterruptedException exception) {
+                throw new IllegalStateException(exception);
+            }
+            return request.get().getStatusCode().value();
+        }, THREADS)).toList();
+        start.countDown();
+        return requests.stream().map(CompletableFuture::join).toList();
     }
 
     @Test

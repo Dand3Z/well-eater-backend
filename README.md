@@ -109,14 +109,22 @@ CORS przepuszcza tylko adresy z `WELL_EATER_CORS_ALLOWED_ORIGINS`, bez ciastecze
 
 Nowe konto: nazwa 5–50 znaków, hasło od 8 znaków do 72 bajtów (limit BCrypt; polska litera zajmuje 2 bajty). Nazwy są zapisywane małymi literami, bez spacji na brzegach, a logowanie przyjmuje dowolną wielkość liter. Istniejące konta zachowują hasła, nawet krótsze.
 
-Migracja V13 ujednolica nazwy istniejących kont razem z ich dniami i produktami. Jeśli dwa konta dostałyby tę samą nazwę, np. `Jan` i `jan`, aplikacja nie wystartuje i wypisze ich identyfikatory, zanim cokolwiek zmieni w bazie. Sprawdź to przed wdrożeniem (zapytanie tylko odczytuje dane, pusty wynik oznacza brak kolizji):
+## Aktualizacja bazy z wersji 1.0
+
+Migracje V13–V16 ujednolicają nazwy kont (razem z ich dniami i produktami) oraz pilnują, żeby użytkownik miał jeden dzień na datę, dzień jeden posiłek danego typu, a posiłek jedną pozycję danego produktu.
+
+Jeśli obecne dane łamią te zasady, `UpgradeCheck` zatrzymuje start i wypisuje identyfikatory, zanim cokolwiek zmieni w bazie. Niczego nie kasuje, bo tylko właściciel danych wie, który wpis jest właściwy. Sprawdź to przed wdrożeniem; zapytania tylko odczytują dane, a pusty wynik oznacza brak problemu:
 
 ```sql
-SELECT LOWER(TRIM(username)) AS new_name, GROUP_CONCAT(id) AS ids, COUNT(*) AS accounts
-FROM users GROUP BY new_name HAVING COUNT(*) > 1;
+SELECT LOWER(TRIM(username)) AS name, GROUP_CONCAT(id) AS ids FROM users GROUP BY name HAVING COUNT(*) > 1;
+SELECT CONCAT(diet_date, ' ', LOWER(TRIM(username))) AS day, GROUP_CONCAT(id) AS ids FROM diet_days GROUP BY day HAVING COUNT(*) > 1;
+SELECT diet_day_id, type, GROUP_CONCAT(id) AS ids FROM meals WHERE diet_day_id IS NOT NULL GROUP BY diet_day_id, type HAVING COUNT(*) > 1;
+SELECT meal_id, food_id, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(amount) AS amounts FROM meal_foods GROUP BY meal_id, food_id HAVING COUNT(*) > 1;
 ```
 
-W razie kolizji zrób kopię bazy i zmień nazwę jednego z kont we wszystkich trzech tabelach. `CAST` jest potrzebny, bo MySQL domyślnie nie rozróżnia wielkości liter:
+**Przed każdą poprawką zrób kopię bazy.** Polecenia od `START TRANSACTION` wykonuj razem; dopóki nie wykonasz `COMMIT`, cofniesz je przez `ROLLBACK`.
+
+Dwa konta o tej samej nazwie: zmień nazwę jednego we wszystkich trzech tabelach. `CAST` jest potrzebny, bo MySQL domyślnie nie rozróżnia wielkości liter:
 
 ```sql
 START TRANSACTION;
@@ -125,6 +133,20 @@ UPDATE foods SET added_by = 'nowa-nazwa' WHERE CAST(added_by AS BINARY) = 'Jan';
 UPDATE users SET username = 'nowa-nazwa' WHERE CAST(username AS BINARY) = 'Jan';
 COMMIT;
 ```
+
+Powtórzony dzień: porównaj zawartość obu i usuń zbędny (tu o identyfikatorze 2). Pozycje posiłków znikną razem z posiłkami:
+
+```sql
+SELECT m.diet_day_id, m.type, f.name, mf.amount FROM meals m
+LEFT JOIN meal_foods mf ON mf.meal_id = m.id LEFT JOIN foods f ON f.id = mf.food_id WHERE m.diet_day_id IN (1, 2);
+
+START TRANSACTION;
+DELETE FROM meals WHERE diet_day_id = 2;
+DELETE FROM diet_days WHERE id = 2;
+COMMIT;
+```
+
+Powtórzony posiłek usuń przez `DELETE FROM meals WHERE id = ...`, a powtórzony produkt przez `DELETE FROM meal_foods WHERE id = ...`. Jeśli obie ilości produktu były prawdziwe, najpierw wpisz ich sumę w pozycji, która zostaje.
 
 ## Limit logowań
 
