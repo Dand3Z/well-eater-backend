@@ -63,19 +63,19 @@ public class FoodService {
     }
 
     private MacroEntity setMacroParams(MacroEntity macro, CreateFoodRequest request) {
-        macro.setKcal(request.getKcal());
-        macro.setProteins(request.getProteins());
-        macro.setFats(request.getFats());
-        macro.setCarbs(request.getCarbs());
+        macro.setKcal(request.kcal());
+        macro.setProteins(request.proteins());
+        macro.setFats(request.fats());
+        macro.setCarbs(request.carbs());
         return macroRepository.save(macro);
     }
 
     private FoodEntity setFoodParams(FoodEntity food, CreateFoodRequest request) {
-        String foodName = request.getName();
+        String foodName = request.name();
         food.setName(foodName.substring(0, 1).toUpperCase() + foodName.substring(1).toLowerCase());
-        food.setCategory(request.getCategory());
-        food.setType(request.getType());
-        food.setUnit(request.getUnit());
+        food.setCategory(request.category());
+        food.setType(request.type());
+        food.setUnit(request.unit());
         return foodRepository.save(food);
     }
 

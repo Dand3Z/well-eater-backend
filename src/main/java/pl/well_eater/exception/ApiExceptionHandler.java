@@ -94,6 +94,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return switch (String.valueOf(error.getCode())) {
             case "NotBlank", "NotNull", "NotEmpty" ->
                     new ApiProblem.FieldProblem(error.getField(), "REQUIRED", "To pole jest wymagane.");
+            case "Size" -> new ApiProblem.FieldProblem(error.getField(), "TOO_LONG", "Wartość jest za długa.");
+            case "Positive" ->
+                    new ApiProblem.FieldProblem(error.getField(), "POSITIVE_REQUIRED", "Wartość musi być większa od zera.");
+            case "PositiveOrZero" ->
+                    new ApiProblem.FieldProblem(error.getField(), "NOT_NEGATIVE_REQUIRED", "Wartość nie może być ujemna.");
             default -> new ApiProblem.FieldProblem(error.getField(), "INVALID", "Nieprawidłowa wartość.");
         };
     }

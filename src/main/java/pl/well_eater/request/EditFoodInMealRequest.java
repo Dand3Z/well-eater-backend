@@ -1,10 +1,8 @@
 package pl.well_eater.request;
 
-import lombok.Getter;
-import lombok.Setter;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
-@Getter
-@Setter
-public class EditFoodInMealRequest {
-    private double amount;
+public record EditFoodInMealRequest(@NotNull @Positive @DecimalMax(Numbers.MAX) Double amount) {
 }

@@ -31,11 +31,12 @@ public class DietDayFacade {
     private final MealFoodService mealFoodService;
 
     public DietDayDTO createDietDay(CreateDietDayRequest request, UserDetails principal) {
-        if (dietDayRepository.existsByDietDateAndUsername(request.getDietDate(), principal.getUsername())) {
+        requireStorable(request.dietDate());
+        if (dietDayRepository.existsByDietDateAndUsername(request.dietDate(), principal.getUsername())) {
             throw ApiException.conflict();
         }
         DietDayEntity dietDayEntity = new DietDayEntity();
-        dietDayEntity.setDietDate(request.getDietDate());
+        dietDayEntity.setDietDate(request.dietDate());
         dietDayEntity.setUsername(principal.getUsername());
         dietDayEntity = dietDayRepository.save(dietDayEntity);
 
@@ -61,6 +62,13 @@ public class DietDayFacade {
         return dietDays.stream()
                 .map(dietDay -> mapToDietDayDTO(dietDay, mealFoodService.mapToDietMealDTOs(dietDay.getMeals())))
                 .collect(Collectors.toSet());
+    }
+
+    /** Range of the MySQL DATE type. */
+    private static void requireStorable(LocalDate date) {
+        if (date.getYear() < 1000 || date.getYear() > 9999) {
+            throw ApiException.invalidField("dietDate", "INVALID", "Nieprawidłowa data.");
+        }
     }
 
     public DietDayDTO getDietDay(Long dietDayId, UserDetails principal) {

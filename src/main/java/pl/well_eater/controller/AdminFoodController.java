@@ -1,7 +1,6 @@
 package pl.well_eater.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +22,7 @@ public class AdminFoodController {
 
     @PutMapping("/to-delete/unmark/{foodId}")
     public ResponseEntity<?> unmarkFoodToDelete(@Valid @PathVariable("foodId") final Long foodId,
-                                                @RequestBody @NotNull final CreateFoodRequest request,
+                                                @Valid @RequestBody final CreateFoodRequest request,
                                                 @CurrentUser final UserDetails principal) {
         foodService.unmarkFoodToDeleteById(foodId, request, principal);
         return ResponseEntity.ok().build();

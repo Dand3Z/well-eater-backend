@@ -19,6 +19,7 @@ import pl.well_eater.security.model.UserEntity;
 import pl.well_eater.security.service.UserService;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -202,6 +203,43 @@ class ApiTest extends IntegrationTest {
     }
 
     @Test
+    void invalidProductIsRejectedWithListOfFieldsAndNotStored() {
+        long foodId = createFood("Twarog", 100);
+        int products = count("foods");
+        int macros = count("macronutrients");
+        var invalid = new HashMap<String, Object>(Map.of("name", "  ", "kcal", -1, "proteins", "NaN", "fats", "Infinity", "carbs", ""));
+
+        for (var response : List.of(call(POST, "/api/user/food/create", invalid, annaToken),
+                call(PUT, "/api/user/food/update/" + foodId, invalid, annaToken),
+                call(PUT, "/api/admin/food/to-delete/unmark/" + foodId, invalid, adminToken))) {
+            assertProblem(response, 400, "VALIDATION_FAILED");
+            assertThat(fieldErrors(response)).containsExactlyInAnyOrder("name REQUIRED", "category REQUIRED", "type REQUIRED",
+                    "unit REQUIRED", "kcal NOT_NEGATIVE_REQUIRED", "proteins NOT_NEGATIVE_REQUIRED", "proteins INVALID", "fats INVALID", "carbs REQUIRED");
+        }
+        assertThat(count("foods")).isEqualTo(products);
+        assertThat(count("macronutrients")).isEqualTo(macros);
+        assertThat(foodName(foodId)).isEqualTo("Twarog");
+    }
+
+    @Test
+    void productNameIsTrimmedAndLimitedTo60Characters() {
+        var longest = call(POST, "/api/user/food/create", food("  " + "ż".repeat(60) + " ", 0), annaToken);
+        assertStatus(longest, 201);
+        assertThat(longest.getBody().get("name").asText()).isEqualTo("Ż" + "ż".repeat(59));
+
+        var tooLong = call(POST, "/api/user/food/create", food("a".repeat(61), 0), annaToken);
+        assertProblem(tooLong, 400, "VALIDATION_FAILED");
+        assertThat(fieldErrors(tooLong)).containsExactly("name TOO_LONG");
+    }
+
+    @Test
+    void enumCannotBeGivenAsNumber() {
+        var product = new HashMap<>(food("Numer", 1));
+        product.put("category", 0);
+        assertProblem(call(POST, "/api/user/food/create", product, annaToken), 400, "MALFORMED_REQUEST");
+    }
+
+    @Test
     void onlyAuthorAndAdminCanEditProduct() {
         long foodId = createFood("Kefir", 50);
         String path = "/api/user/food/update/" + foodId;
@@ -366,6 +404,47 @@ class ApiTest extends IntegrationTest {
     }
 
     @Test
+    void dayRequiresDateThatCanBeStored() {
+        int days = count("diet_days");
+        var missing = call(POST, "/api/user/diet-day/create", Map.of(), annaToken);
+        assertProblem(missing, 400, "VALIDATION_FAILED");
+        assertThat(fieldErrors(missing)).containsExactly("dietDate REQUIRED");
+        for (String date : List.of("0999-12-31", "+10000-01-01")) {
+            var outOfRange = call(POST, "/api/user/diet-day/create", Map.of("dietDate", date), annaToken);
+            assertProblem(outOfRange, 400, "VALIDATION_FAILED");
+            assertThat(fieldErrors(outOfRange)).containsExactly("dietDate INVALID");
+        }
+        assertProblem(call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-02-30"), annaToken), 400, "MALFORMED_REQUEST");
+        assertThat(count("diet_days")).isEqualTo(days);
+    }
+
+    @Test
+    void amountMustBePositiveNumber() {
+        long mealId = mealId(createDay("2026-12-28"), "BREAKFAST");
+        long foodId = createFood("Kasza", 60);
+
+        var empty = call(POST, "/api/user/meal/add-food", Map.of(), annaToken);
+        assertProblem(empty, 400, "VALIDATION_FAILED");
+        assertThat(fieldErrors(empty)).containsExactlyInAnyOrder("mealId REQUIRED", "foodId REQUIRED", "amount REQUIRED");
+
+        var added = call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId, "foodId", foodId, "amount", "0.5"), annaToken);
+        assertStatus(added, 201);
+        String edit = "/api/user/meal/edit-food/" + added.getBody().at("/foods/0/mealFoodId").asLong();
+        long otherFoodId = createFood("Mleko", 60);
+        Map<Object, List<String>> cases = Map.of(0, List.of("amount POSITIVE_REQUIRED"), -5, List.of("amount POSITIVE_REQUIRED"),
+                "NaN", List.of("amount POSITIVE_REQUIRED", "amount INVALID"), "Infinity", List.of("amount INVALID"), "", List.of("amount REQUIRED"));
+        cases.forEach((amount, errors) -> {
+            for (var response : List.of(
+                    call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId, "foodId", otherFoodId, "amount", amount), annaToken),
+                    call(PATCH, edit, Map.of("amount", amount), annaToken))) {
+                assertProblem(response, 400, "VALIDATION_FAILED");
+                assertThat(fieldErrors(response)).as("%s", amount).containsExactlyInAnyOrderElementsOf(errors);
+            }
+        });
+        assertThat(call(GET, "/api/user/meal/get/" + mealId, null, annaToken).getBody()).isEqualTo(added.getBody());
+    }
+
+    @Test
     void weekContainsOnlyOwnDaysAndAveragesCreatedOnes() {
         long foodId = createFood("Ryz", 100);
         var monday = createDay("2026-12-28");
@@ -474,6 +553,16 @@ class ApiTest extends IntegrationTest {
         var created = call(POST, "/api/user/diet-day/create", Map.of("dietDate", date), annaToken);
         assertStatus(created, 201);
         return created.getBody();
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("select count(*) from " + table, Integer.class);
+    }
+
+    private static List<String> fieldErrors(ResponseEntity<JsonNode> response) {
+        var errors = new ArrayList<String>();
+        response.getBody().get("fieldErrors").forEach(error -> errors.add(error.get("field").asText() + " " + error.get("code").asText()));
+        return errors;
     }
 
     private String foodName(long foodId) {

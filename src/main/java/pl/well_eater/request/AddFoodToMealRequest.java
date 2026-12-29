@@ -1,12 +1,11 @@
 package pl.well_eater.request;
 
-import lombok.Getter;
-import lombok.Setter;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
-@Getter
-@Setter
-public class AddFoodToMealRequest {
-    private long mealId;
-    private long foodId;
-    private double amount;
+public record AddFoodToMealRequest(
+        @NotNull Long mealId,
+        @NotNull Long foodId,
+        @NotNull @Positive @DecimalMax(Numbers.MAX) Double amount) {
 }

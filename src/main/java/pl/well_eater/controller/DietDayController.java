@@ -1,7 +1,6 @@
 package pl.well_eater.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -22,7 +21,7 @@ public class DietDayController {
     public final DietDayFacade dietDayFacade;
 
     @PostMapping("/create")
-    public ResponseEntity<?> createDietDay(@RequestBody @NotNull final CreateDietDayRequest request,
+    public ResponseEntity<?> createDietDay(@Valid @RequestBody final CreateDietDayRequest request,
                                            @CurrentUser final UserDetails principal) {
         DietDayDTO dietDayDTO = dietDayFacade.createDietDay(request, principal);
         return ResponseEntity.created(URI.create("/api/user/diet-day/get/" + dietDayDTO.getDietDayId())).body(dietDayDTO);

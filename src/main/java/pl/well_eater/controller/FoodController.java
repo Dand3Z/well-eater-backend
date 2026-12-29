@@ -1,7 +1,6 @@
 package pl.well_eater.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,7 +33,7 @@ public class FoodController {
     private final FoodService foodService;
 
     @PostMapping("/create")
-    public ResponseEntity<?> createNewFood(@RequestBody @NotNull final CreateFoodRequest request,
+    public ResponseEntity<?> createNewFood(@Valid @RequestBody final CreateFoodRequest request,
                                           @CurrentUser final UserDetails principal) {
         FoodEntity food = foodService.createFood(request, principal);
         return ResponseEntity.created(URI.create("/api/user/food/get/" + food.getId())).body(food);
@@ -47,7 +46,7 @@ public class FoodController {
     }
 
     @PutMapping("/update/{foodId}")
-    public ResponseEntity<?> updateFoodById(@RequestBody @NotNull final CreateFoodRequest request,
+    public ResponseEntity<?> updateFoodById(@Valid @RequestBody final CreateFoodRequest request,
                                             @Valid @PathVariable("foodId") final Long foodId,
                                             @CurrentUser final UserDetails principal
                                             ) {

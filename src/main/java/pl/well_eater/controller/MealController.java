@@ -1,7 +1,6 @@
 package pl.well_eater.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -22,17 +21,17 @@ public class MealController {
     private final MealService mealService;
 
     @PostMapping("/add-food")
-    ResponseEntity<?> addFoodToMeal(@RequestBody @NotNull final AddFoodToMealRequest request,
+    ResponseEntity<?> addFoodToMeal(@Valid @RequestBody final AddFoodToMealRequest request,
                                     @CurrentUser UserDetails principal) {
-        DietMealDTO meal = mealService.addFoodToMeal(request.getMealId(), request.getFoodId(), request.getAmount(), principal);
+        DietMealDTO meal = mealService.addFoodToMeal(request.mealId(), request.foodId(), request.amount(), principal);
         return ResponseEntity.created(URI.create("/api/user/meal/get/" + meal.getMealId())).body(meal);
     }
 
     @PatchMapping("/edit-food/{mealFoodId}")
     ResponseEntity<?> editFoodInMeal(@Valid @PathVariable("mealFoodId") final Long mealFoodId,
-                                     @RequestBody @NotNull final EditFoodInMealRequest request,
+                                     @Valid @RequestBody final EditFoodInMealRequest request,
                                      @CurrentUser UserDetails principal) {
-        DietMealDTO meal = mealService.editFoodFromMeal(mealFoodId, request.getAmount(), principal);
+        DietMealDTO meal = mealService.editFoodFromMeal(mealFoodId, request.amount(), principal);
         return ResponseEntity.ok(meal);
     }
 

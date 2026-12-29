@@ -22,6 +22,9 @@ spring:
       idle-timeout: 600000      # 10 min
       keepalive-time: 300000    # 5 min
       validation-timeout: 5000  # 5 sec
+  jackson:
+    deserialization:
+      fail-on-numbers-for-enums: true
   jpa:
     hibernate:
       ddl-auto: validate
