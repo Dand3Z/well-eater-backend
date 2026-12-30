@@ -74,14 +74,15 @@ Przy starcie z IDE ustaw profil local i przekaż zmienne z `.env.local` przez ko
 
 ### Produkcja
 
-Ustaw `SPRING_PROFILES_ACTIVE=prod` oraz komplet zmiennych:
+Instrukcja wdrożenia i powrotu do poprzedniej wersji: [deploy/README.md](deploy/README.md). Ustaw `SPRING_PROFILES_ACTIVE=prod` oraz komplet zmiennych:
 
 | Zmienna | Wartość |
 |---|---|
 | `WELL_EATER_DATABASE_HOST`, `_PORT`, `WELL_EATER_DATABASE`, `_USER`, `_PASSWORD` | dostęp do bazy MariaDB; hasła publikowane w tym repozytorium są odrzucane |
 | `WELL_EATER_JWT_PRIVATE_KEY`, `WELL_EATER_JWT_PUBLIC_KEY` | para kluczy EC P-256, inna niż lokalna |
 | `WELL_EATER_CORS_ALLOWED_ORIGINS` | adresy frontendu po przecinku, np. `https://example.com,https://www.example.com`; tylko `https`, bez ścieżki, ukośnika na końcu i `*` |
-| `WELL_EATER_CLIENT_IP_HEADER` | nagłówek z adresem klienta, gdy przed backendem stoi proxy: za Cloudflare `CF-Connecting-IP`, za samym nginx `X-Real-IP`; bez proxy pomiń (patrz „Limit logowań”) |
+| `WELL_EATER_CLIENT_IP_HEADER` | nagłówek z adresem klienta, gdy przed backendem stoi proxy: `X-Real-IP` z konfiguracją nginx z tego projektu, `CF-Connecting-IP` tuż za Cloudflare; bez proxy pomiń (patrz „Limit logowań”) |
+| `SERVER_ADDRESS` | `::1`, gdy nginx działa na tym samym serwerze; domyślnie backend słucha na wszystkich adresach |
 | `WELL_EATER_BACKEND_APP_PORT` | opcjonalnie, domyślnie 8080 |
 
 Przed połączeniem z bazą `ConfigurationCheck` sprawdza ustawienia. Gdy czegoś brakuje, klucze nie tworzą pary albo pochodzą z historii repozytorium, aplikacja nie startuje i wypisuje listę wszystkich problemów, bez wartości haseł i kluczy. Bez profilu obowiązują te same zasady, tylko adresy frontendu mogą używać `http`. Hasła i adresy domyślne ma wyłącznie profil `local`, którego nie można łączyć z `prod`.
