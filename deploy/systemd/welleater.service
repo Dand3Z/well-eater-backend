@@ -6,10 +6,9 @@ After=network-online.target
 
 [Service]
 User=wellEater
-WorkingDirectory=/home/wellEater/well-eater-backend
 EnvironmentFile=/etc/default/welleater.env
-# A link to the current version, so going back means changing the link.
-ExecStart=/usr/bin/java -Xmx256m -jar well-eater.jar
+# "current" is a link changed by deploy/server.sh.
+ExecStart=/usr/bin/java -Xmx256m -jar /srv/well-eater/current/well-eater.jar
 SuccessExitStatus=143
 Restart=always
 RestartSec=10
