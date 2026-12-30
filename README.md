@@ -116,14 +116,7 @@ Nowe konto: nazwa 5–50 znaków, hasło od 8 znaków do 72 bajtów (limit BCryp
 
 Migracje V13–V16 ujednolicają nazwy kont (razem z ich dniami i produktami) oraz pilnują, żeby użytkownik miał jeden dzień na datę, dzień jeden posiłek danego typu, a posiłek jedną pozycję danego produktu.
 
-Jeśli obecne dane łamią te zasady, `UpgradeCheck` zatrzymuje start i wypisuje identyfikatory, zanim cokolwiek zmieni w bazie. Niczego nie kasuje, bo tylko właściciel danych wie, który wpis jest właściwy. Sprawdź to przed wdrożeniem; zapytania tylko odczytują dane, a pusty wynik oznacza brak problemu:
-
-```sql
-SELECT LOWER(TRIM(username)) AS name, GROUP_CONCAT(id) AS ids FROM users GROUP BY name HAVING COUNT(*) > 1;
-SELECT CONCAT(diet_date, ' ', LOWER(TRIM(username))) AS day, GROUP_CONCAT(id) AS ids FROM diet_days GROUP BY day HAVING COUNT(*) > 1;
-SELECT diet_day_id, type, GROUP_CONCAT(id) AS ids FROM meals WHERE diet_day_id IS NOT NULL GROUP BY diet_day_id, type HAVING COUNT(*) > 1;
-SELECT meal_id, food_id, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(amount) AS amounts FROM meal_foods GROUP BY meal_id, food_id HAVING COUNT(*) > 1;
-```
+Jeśli obecne dane łamią te zasady, `UpgradeCheck` zatrzymuje start i wypisuje identyfikatory, zanim cokolwiek zmieni w bazie. Niczego nie kasuje, bo tylko właściciel danych wie, który wpis jest właściwy. Sprawdź to przed wdrożeniem czterema zapytaniami z [instrukcji, krok 4](deploy/README.md#krok-4-sprawdź-dane-serwer). Poniżej są sposoby poprawienia danych.
 
 **Przed każdą poprawką zrób kopię bazy.** Polecenia od `START TRANSACTION` wykonuj razem; dopóki nie wykonasz `COMMIT`, cofniesz je przez `ROLLBACK`.
 
@@ -177,7 +170,7 @@ W kodzie rzucaj `ApiException`; kontrolery nie potrzebują `try/catch`, bo odpow
 
 Baza, która milknie, nie blokuje żądań: backend czeka na połączenie i na odpowiedź po 5 sekund. Migracje mają osobne połączenie bez tego limitu, żeby nie zostały przerwane w połowie.
 
-Log jest zwykłym tekstem, wygodnym w `journalctl`. Jeśli logi ma kiedyś czytać program, ustaw `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`, a każda linia będzie obiektem JSON z tym samym `requestId`. Co robić, gdy strona nie działa: [deploy/README.md](deploy/README.md#gdy-strona-nie-działa).
+Log jest zwykłym tekstem, wygodnym w `journalctl`. Jeśli logi ma kiedyś czytać program, ustaw `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`, a każda linia będzie obiektem JSON z tym samym `requestId`. Co robić, gdy strona nie działa: [deploy/README.md](deploy/README.md#4-gdy-strona-nie-działa).
 
 ## Build i testy
 
