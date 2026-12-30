@@ -29,7 +29,7 @@ public class UserService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         String name = canonicalName(username);
-        // MySQL ignores accents, so without the filter "ján" would open the account "jan" and avoid its login limit.
+        // The database ignores accents, so without the filter "ján" would open the account "jan" and avoid its login limit.
         return userRepository.findByUsername(name).filter(user -> canonicalName(user.getUsername()).equals(name)).map(CustomUserDetails::new)
                 .orElseThrow(() -> new UsernameNotFoundException(username));
     }

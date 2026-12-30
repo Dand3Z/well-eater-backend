@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build and test (Java 17 / MySQL)
+    name: Build and test (Java 17 / MariaDB)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -35,7 +35,7 @@ jobs:
       - name: Check Docker availability
         run: docker info
 
-      # Testcontainers creates an isolated MySQL and generates JWT keys in tests.
+      # Testcontainers creates an isolated MariaDB and generates JWT keys in tests.
       # No Compose, .env.local, or production secrets are used.
       - name: Build and run tests
         run: sh ./mvnw --batch-mode --no-transfer-progress clean verify

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -62,6 +63,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             return respond(ErrorCode.RESOURCE_CONFLICT, request, List.of());
         }
         return handleUnexpected(exception, request);
+    }
+
+    /** Another request changed or removed the same row first, or the database broke a deadlock. */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    ResponseEntity<Object> handle(ConcurrencyFailureException exception, HttpServletRequest request) {
+        log.warn("Concurrent change in {} {}: {}", request.getMethod(), request.getRequestURI(), exception.getClass().getSimpleName());
+        return respond(ErrorCode.CONCURRENT_CHANGE, request, List.of());
     }
 
     @ExceptionHandler(Exception.class)

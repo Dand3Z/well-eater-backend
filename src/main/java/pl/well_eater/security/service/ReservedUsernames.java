@@ -16,7 +16,7 @@ public final class ReservedUsernames {
     private ReservedUsernames() {
     }
 
-    /** Ignores case, accents and separators, because MySQL also treats e.g. "System" and "system" as equal. */
+    /** Ignores case, accents and separators, because the database also treats e.g. "System" and "system" as equal. */
     public static boolean isReserved(String username) {
         return RESERVED.contains(normalize(username));
     }

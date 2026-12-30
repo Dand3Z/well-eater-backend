@@ -30,7 +30,8 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.MySQLDialect
+        # Explicit, because MySQL Connector/J cannot detect MariaDB, and their locking syntax differs.
+        dialect: org.hibernate.dialect.MariaDBDialect
 # Empty defaults let ConfigurationCheck report every missing variable at once.
 database:
   host: ${WELL_EATER_DATABASE_HOST:}

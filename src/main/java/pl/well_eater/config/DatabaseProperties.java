@@ -21,7 +21,7 @@ public record DatabaseProperties(String host, String port, String name, String u
         ConfigurationCheck.requireValue(problems, "WELL_EATER_DATABASE_USER", username);
         ConfigurationCheck.requireValue(problems, "WELL_EATER_DATABASE_PASSWORD", password);
         if (!allowPublicPassword && password != null && PUBLIC_PASSWORDS.contains(password)) {
-            problems.add("WELL_EATER_DATABASE_PASSWORD is a default password published in the repository; change it in MySQL and here");
+            problems.add("WELL_EATER_DATABASE_PASSWORD is a default password published in the repository; change it in the database and here");
         }
         return problems;
     }

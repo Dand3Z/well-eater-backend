@@ -12,6 +12,7 @@ public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "Brak uprawnień", "Nie masz uprawnień do tej operacji."),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "Nie znaleziono", "Zasób nie istnieje lub nie masz do niego dostępu."),
     RESOURCE_CONFLICT(HttpStatus.CONFLICT, "Konflikt danych", "Taki element już istnieje."),
+    CONCURRENT_CHANGE(HttpStatus.CONFLICT, "Dane zmienione w międzyczasie", "Te dane właśnie się zmieniły. Odśwież stronę i spróbuj ponownie."),
     PRODUCT_UNAVAILABLE(HttpStatus.CONFLICT, "Produkt niedostępny", "Wybierz inny produkt."),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "Nazwa niedostępna", "Wybierz inną nazwę użytkownika."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Zbyt wiele prób", "Zbyt wiele nieudanych prób logowania. Spróbuj ponownie później."),

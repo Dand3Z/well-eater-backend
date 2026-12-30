@@ -1,6 +1,6 @@
 # Well Eater — backend
 
-Java 17, Spring Boot, MySQL i Flyway. Frontend jest w osobnym repozytorium `well-eater-frontend`.
+Java 17, Spring Boot, MariaDB i Flyway. Frontend jest w osobnym repozytorium `well-eater-frontend`.
 
 ## Wymagania
 
@@ -56,9 +56,11 @@ Oczekiwane: 200 i paginowana odpowiedź JSON. Na świeżej bazie lista może by�
 
 ## Kolejne uruchomienia i zatrzymanie
 
-Ponów `docker compose --env-file .env.local up -d --wait` i `sh scripts/run-local.sh`. Backend zatrzymujesz Ctrl+C. Bazę zatrzymujesz przez `docker compose --env-file .env.local down`; dane pozostają w wolumenie. Nie dodawaj `-v`, jeśli chcesz zachować dane. Zmiana hasła w env nie zmienia hasła użytkownika w istniejącym wolumenie MySQL.
+Ponów `docker compose --env-file .env.local up -d --wait` i `sh scripts/run-local.sh`. Backend zatrzymujesz Ctrl+C. Bazę zatrzymujesz przez `docker compose --env-file .env.local down`; dane pozostają w wolumenie. Nie dodawaj `-v`, jeśli chcesz zachować dane. Zmiana hasła w env nie zmienia hasła użytkownika w istniejącym wolumenie bazy.
 
-Compose używa MySQL 8.4. Wolumen utworzony w MySQL 8.0 zostanie zaktualizowany przy pierwszym starcie i nie da się go potem otworzyć w 8.0. Jeśli dane lokalne są ważne, zrób wcześniej kopię.
+Compose, testy i E2E używają MariaDB 12.3, tak jak produkcja (współdzielona baza mikr.us). MySQL nie jest obsługiwany: ma inną składnię blokad, więc różnice wychodziłyby dopiero na serwerze. Sterownik to nadal MySQL Connector/J, dlatego dialekt Hibernate jest wpisany na stałe w `application.yml`. Flyway ostrzega przy starcie, że nie testowano go z tak nową MariaDB; migracje sprawdzają testy.
+
+Dawna lokalna baza MySQL została w wolumenie `well-eater-backend_mysql-data`, a nowa zaczyna pusta w `well-eater-backend_mariadb-data`. MariaDB nie odczyta plików MySQL, więc ważne dane przenieś zrzutem SQL.
 
 ## Konfiguracja
 
@@ -76,7 +78,7 @@ Ustaw `SPRING_PROFILES_ACTIVE=prod` oraz komplet zmiennych:
 
 | Zmienna | Wartość |
 |---|---|
-| `WELL_EATER_DATABASE_HOST`, `_PORT`, `WELL_EATER_DATABASE`, `_USER`, `_PASSWORD` | dostęp do MySQL; hasła publikowane w tym repozytorium są odrzucane |
+| `WELL_EATER_DATABASE_HOST`, `_PORT`, `WELL_EATER_DATABASE`, `_USER`, `_PASSWORD` | dostęp do bazy MariaDB; hasła publikowane w tym repozytorium są odrzucane |
 | `WELL_EATER_JWT_PRIVATE_KEY`, `WELL_EATER_JWT_PUBLIC_KEY` | para kluczy EC P-256, inna niż lokalna |
 | `WELL_EATER_CORS_ALLOWED_ORIGINS` | adresy frontendu po przecinku, np. `https://example.com,https://www.example.com`; tylko `https`, bez ścieżki, ukośnika na końcu i `*` |
 | `WELL_EATER_CLIENT_IP_HEADER` | nagłówek z adresem klienta, gdy przed backendem stoi proxy: za Cloudflare `CF-Connecting-IP`, za samym nginx `X-Real-IP`; bez proxy pomiń (patrz „Limit logowań”) |
@@ -124,7 +126,7 @@ SELECT meal_id, food_id, GROUP_CONCAT(id) AS ids, GROUP_CONCAT(amount) AS amount
 
 **Przed każdą poprawką zrób kopię bazy.** Polecenia od `START TRANSACTION` wykonuj razem; dopóki nie wykonasz `COMMIT`, cofniesz je przez `ROLLBACK`.
 
-Dwa konta o tej samej nazwie: zmień nazwę jednego we wszystkich trzech tabelach. `CAST` jest potrzebny, bo MySQL domyślnie nie rozróżnia wielkości liter:
+Dwa konta o tej samej nazwie: zmień nazwę jednego we wszystkich trzech tabelach. `CAST` jest potrzebny, bo baza domyślnie nie rozróżnia wielkości liter:
 
 ```sql
 START TRANSACTION;
@@ -177,7 +179,7 @@ W kodzie rzucaj `ApiException`; kontrolery nie potrzebują `try/catch`, bo odpow
 
 Na Windowsie odpowiednikami są `.\mvnw.cmd -DskipTests package` i `.\mvnw.cmd test`. Do sprawdzenia API w PowerShellu użyj `curl.exe` zamiast ewentualnego aliasu `curl`.
 
-Testy aktywują profil `test` przez Surefire. Wymagają działającego Dockera (na Windows Docker Desktop w trybie kontenerów Linux). Testcontainers sam uruchamia jednorazowy MySQL 8.4 na losowym porcie i usuwa go po testach. Nie uruchamiaj Compose ani skryptu run-local na potrzeby testów. Pierwszy przebieg pobiera zależności i obrazy MySQL oraz Ryuk.
+Testy aktywują profil `test` przez Surefire. Wymagają działającego Dockera (na Windows Docker Desktop w trybie kontenerów Linux). Testcontainers sam uruchamia jednorazową MariaDB 12.3 na losowym porcie i usuwa ją po testach. Nie uruchamiaj Compose ani skryptu run-local na potrzeby testów. Pierwszy przebieg pobiera zależności i obrazy MariaDB oraz Ryuk.
 
 Testy nie wczytują `.env.local` i nie korzystają z lokalnej ani produkcyjnej bazy. Adres i hasło dostarcza kontener, para kluczy JWT powstaje w pamięci JVM. Brak Dockera oznacza błąd testów, a nie ich pominięcie. Flyway wykonuje rzeczywiste migracje; Hibernate używa `validate`, nigdy nie tworzy schematu za migracje. Profil testowy znajduje się wyłącznie w `src/test/resources`, poza artefaktem aplikacji.
 
@@ -193,13 +195,13 @@ Testy sprawdzają migrację pustego schematu, zapis i odczyt kompletnego dnia, J
 
 ## CI backendu (GitHub Actions)
 
-Workflow `.github/workflows/backend-ci.yml` uruchamia się przy każdym pushu, pull requeście i ręcznie przez Actions → Backend CI → Run workflow. Używa Ubuntu 24.04, JDK 17 Temurin i Maven Wrappera. Wynik checka ma nazwę `Build and test (Java 17 / MySQL)`.
+Workflow `.github/workflows/backend-ci.yml` uruchamia się przy każdym pushu, pull requeście i ręcznie przez Actions → Backend CI → Run workflow. Używa Ubuntu 24.04, JDK 17 Temurin i Maven Wrappera. Wynik checka ma nazwę `Build and test (Java 17 / MariaDB)`.
 
-Polecenie `sh ./mvnw --batch-mode --no-transfer-progress clean verify` kompiluje kod, wykonuje testy i buduje JAR. Testcontainers uruchamia własny MySQL, Flyway wykonuje migracje, Hibernate waliduje schemat. Nie trzeba konfigurować sekretów GitHub ani uruchamiać bazy przez Compose. Brak Dockera, błąd migracji, testu lub builda kończy job niepowodzeniem. Kolejny commit anuluje wcześniejszy przebieg dla tej samej gałęzi/PR.
+Polecenie `sh ./mvnw --batch-mode --no-transfer-progress clean verify` kompiluje kod, wykonuje testy i buduje JAR. Testcontainers uruchamia własną MariaDB, Flyway wykonuje migracje, Hibernate waliduje schemat. Nie trzeba konfigurować sekretów GitHub ani uruchamiać bazy przez Compose. Brak Dockera, błąd migracji, testu lub builda kończy job niepowodzeniem. Kolejny commit anuluje wcześniejszy przebieg dla tej samej gałęzi/PR.
 
 Raporty Surefire/Failsafe są dostępne w Artifacts danego przebiegu przez 14 dni, także po błędzie testów, jeśli raporty zdążyły powstać. Po sukcesie dostępny jest też JAR przez 7 dni. Nie jest on automatycznie wdrażany.
 
-**Blokowanie merge wymaga ustawienia na GitHubie.** Sam plik workflow zgłasza wynik, ale nie włącza ochrony gałęzi. Po pierwszym przebiegu w Settings → Rules → Rulesets (lub Branches → Branch protection) dla gałęzi docelowej włącz wymaganie pull requestu i przejścia status checks, a jako wymagany wybierz `Build and test (Java 17 / MySQL)`. Ogranicz możliwość pomijania reguł, jeśli blokada ma dotyczyć także administratora. Zapisanie ustawień i sprawdzenie blokady na nieudanym PR domyka konfigurację po stronie GitHuba.
+**Blokowanie merge wymaga ustawienia na GitHubie.** Sam plik workflow zgłasza wynik, ale nie włącza ochrony gałęzi. Po pierwszym przebiegu w Settings → Rules → Rulesets (lub Branches → Branch protection) dla gałęzi docelowej włącz wymaganie pull requestu i przejścia status checks, a jako wymagany wybierz `Build and test (Java 17 / MariaDB)`. Ogranicz możliwość pomijania reguł, jeśli blokada ma dotyczyć także administratora. Zapisanie ustawień i sprawdzenie blokady na nieudanym PR domyka konfigurację po stronie GitHuba.
 
 Podstawa konfiguracji: [GitHub — Java with Maven](https://docs.github.com/en/actions/tutorials/build-and-test-code/java-with-maven).
 

@@ -69,7 +69,7 @@ public class DietDayFacade {
                 .collect(Collectors.toSet());
     }
 
-    /** Range of the MySQL DATE type. */
+    /** Range of the DATE type in the database. */
     private static void requireStorable(String field, LocalDate date) {
         if (date.getYear() < 1000 || date.getYear() > 9999) {
             throw ApiException.invalidField(field, "INVALID", "Nieprawidłowa data.");

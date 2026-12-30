@@ -22,7 +22,7 @@ class UpgradeTest extends IntegrationTest {
 
     @Test
     void renamesAccountTogetherWithItsDiaryAndProducts() {
-        var old = databaseOfVersion1("renaming", "utf8mb4_0900_ai_ci");
+        var old = databaseOfVersion1("renaming", "utf8mb4_uca1400_ai_ci");
         addAccount(old, "Jan");
         addAccount(old, "Żaneta ");
         addAccount(old, "anna");
@@ -37,7 +37,7 @@ class UpgradeTest extends IntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"utf8mb4_0900_as_cs, Jan", "utf8mb4_0900_ai_ci, ' jan'"})
+    @CsvSource({"utf8mb4_uca1400_as_cs, Jan", "utf8mb4_uca1400_ai_ci, ' jan'"})
     void stopsBeforeChangingAnythingWhenNamesCollide(String collation, String secondName) {
         var old = databaseOfVersion1("collision_" + Math.abs(secondName.hashCode()), collation);
         addAccount(old, "jan");
@@ -58,7 +58,7 @@ class UpgradeTest extends IntegrationTest {
 
     @Test
     void reportsDuplicatesInsteadOfDeletingThem() {
-        var old = databaseOfVersion1("duplicates", "utf8mb4_0900_ai_ci");
+        var old = databaseOfVersion1("duplicates", "utf8mb4_uca1400_ai_ci");
         addAccount(old, "jan");
         old.update("insert into diet_days (diet_date, username) values ('2026-12-29', 'Jan '), ('2026-12-30', 'jan')");
         old.update("insert into meals (type, diet_day_id) values ('LUNCH', 1), ('LUNCH', 1), ('DINNER', 1), ('LUNCH', 3)");
@@ -86,7 +86,7 @@ class UpgradeTest extends IntegrationTest {
 
     @Test
     void savedMealsKeepCurrentValuesOfProducts() {
-        var old = databaseOfVersion1("history", "utf8mb4_0900_ai_ci");
+        var old = databaseOfVersion1("history", "utf8mb4_uca1400_ai_ci");
         addAccount(old, "jan");
         old.update("insert into macronutrients (kcal, proteins, fats, carbs) values (61.5, 3.2, 0, 4.75)");
         // Version 1.0 allowed a product without a unit; its column defaults to grams.
@@ -108,7 +108,7 @@ class UpgradeTest extends IntegrationTest {
     /** An older application may still save positions between adding the columns and requiring them. */
     @Test
     void fillsMissingProductValuesAndThenRequiresThem() {
-        var old = databaseOfVersion1("missing_values", "utf8mb4_0900_ai_ci");
+        var old = databaseOfVersion1("missing_values", "utf8mb4_uca1400_ai_ci");
         addAccount(old, "jan");
         old.update("insert into meals (type, diet_day_id) values ('LUNCH', 1), ('DINNER', 1), ('SUPPER', 1)");
         Flyway.configure().dataSource(old.getDataSource()).target("20").load().migrate();
@@ -127,15 +127,15 @@ class UpgradeTest extends IntegrationTest {
     }
 
     private static JdbcTemplate databaseOfVersion1(String name, String collation) {
-        connect(MYSQL.getDatabaseName()).execute("create database " + name + " collate " + collation);
+        connect(DATABASE.getDatabaseName()).execute("create database " + name + " collate " + collation);
         var database = connect(name);
         Flyway.configure().dataSource(database.getDataSource()).target("12").load().migrate();
         return database;
     }
 
     private static JdbcTemplate connect(String database) {
-        String url = "jdbc:mysql://%s:%d/%s?allowPublicKeyRetrieval=true".formatted(MYSQL.getHost(), MYSQL.getMappedPort(3306), database);
-        return new JdbcTemplate(new DriverManagerDataSource(url, "root", MYSQL.getPassword()));
+        String url = "jdbc:mysql://%s:%d/%s?allowPublicKeyRetrieval=true".formatted(DATABASE.getHost(), DATABASE.getMappedPort(3306), database);
+        return new JdbcTemplate(new DriverManagerDataSource(url, "root", DATABASE.getPassword()));
     }
 
     private static Flyway flyway(JdbcTemplate database) {

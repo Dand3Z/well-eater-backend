@@ -32,7 +32,7 @@ class WellEaterApplicationTests extends IntegrationTest {
     @Autowired MockMvc mvc;
 
     @Test
-    void migratesEmptyMysqlSchemaAndValidatesIt() {
+    void migratesEmptySchemaAndValidatesIt() {
         flyway.validate();
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).isNotEmpty();

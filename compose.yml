@@ -1,19 +1,19 @@
 services:
   db:
-    image: mysql:8.4
+    image: mariadb:12.3
     environment:
-      MYSQL_DATABASE: ${WELL_EATER_DATABASE:-well_eater}
-      MYSQL_USER: ${WELL_EATER_DATABASE_USER:-well_eater}
-      MYSQL_PASSWORD: ${WELL_EATER_DATABASE_PASSWORD:-local-well-eater}
-      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: ${WELL_EATER_DATABASE:-well_eater}
+      MARIADB_USER: ${WELL_EATER_DATABASE_USER:-well_eater}
+      MARIADB_PASSWORD: ${WELL_EATER_DATABASE_PASSWORD:-local-well-eater}
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
     ports:
       - "127.0.0.1:${WELL_EATER_DATABASE_PORT:-3306}:3306"
     volumes:
-      - mysql-data:/var/lib/mysql
+      - mariadb-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost --silent"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
       retries: 30
 volumes:
-  mysql-data:
+  mariadb-data:

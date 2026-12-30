@@ -112,8 +112,7 @@ public class MealFoodService {
         }
         MealFoodEntity mealFoodEntity = mealFood.get();
         mealFoodEntity.setAmount(newAmount);
-        mealFoodEntity = mealFoodRepository.save(mealFoodEntity);
-        entityManager.flush();
+        mealFoodEntity = mealFoodRepository.saveAndFlush(mealFoodEntity);
         entityManager.refresh(mealFoodEntity);
         return mapToDietMealDTO(mealFoodEntity.getMeal());
     }

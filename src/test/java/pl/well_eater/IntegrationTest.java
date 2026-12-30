@@ -13,34 +13,39 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.spec.ECGenParameterSpec;
 import java.util.Base64;
 
-/** One MySQL container and one application context shared by all integration tests; Ryuk removes the container. */
+/**
+ * One MariaDB container, the same version as production, and one application context shared by all integration tests;
+ * Ryuk removes the container. MySQLContainer, because the application connects through MySQL Connector/J.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @Import(IntegrationTest.FastPasswords.class)
 abstract class IntegrationTest {
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4")
+    static final MySQLContainer DATABASE = new MySQLContainer(
+            DockerImageName.parse("mariadb:12.3").asCompatibleSubstituteFor("mysql"))
             .withDatabaseName("well_eater_test");
     static final KeyPair JWT_KEYS = generateKeys();
 
     static {
-        MYSQL.start();
+        DATABASE.start();
     }
 
     @Autowired JdbcTemplate jdbc;
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry properties) {
-        properties.add("database.host", MYSQL::getHost);
-        properties.add("database.port", () -> MYSQL.getMappedPort(3306));
-        properties.add("database.name", MYSQL::getDatabaseName);
-        properties.add("database.username", MYSQL::getUsername);
-        properties.add("database.password", MYSQL::getPassword);
+        properties.add("database.host", DATABASE::getHost);
+        properties.add("database.port", () -> DATABASE.getMappedPort(3306));
+        properties.add("database.name", DATABASE::getDatabaseName);
+        properties.add("database.username", DATABASE::getUsername);
+        properties.add("database.password", DATABASE::getPassword);
         properties.add("jwt.public-key", () -> Base64.getEncoder().encodeToString(JWT_KEYS.getPublic().getEncoded()));
         properties.add("jwt.private-key", () -> Base64.getEncoder().encodeToString(JWT_KEYS.getPrivate().getEncoded()));
     }

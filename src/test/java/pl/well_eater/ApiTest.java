@@ -344,7 +344,7 @@ class ApiTest extends IntegrationTest {
         assertStatus(logIn(unique("nikt")), 401);
     }
 
-    /** MySQL treats these names as equal, which would give each spelling a separate limit. */
+    /** The database treats these names as equal, which would give each spelling a separate limit. */
     @Test
     void nameWithDifferentAccentsIsAnotherAccount() {
         assertProblem(logIn(anna.replace("a", "\u00e1")), 401, "INVALID_CREDENTIALS");
@@ -612,6 +612,37 @@ class ApiTest extends IntegrationTest {
         }
     }
 
+    /** MariaDB refuses to change a row that another transaction changed after it was read; it is a conflict, not a failure. */
+    @Test
+    void changesOfTheSameRowAtOnceAreNotServerErrors() {
+        var day = createDay("2026-12-28");
+        long position = addToBreakfast(day, createFood("Rownoczesny", 60), annaToken).getBody().at("/foods/0/mealFoodId").asLong();
+        Supplier<ResponseEntity<JsonNode>> edit = () -> call(PATCH, "/api/user/meal/edit-food/" + position, Map.of("amount", 200), annaToken);
+
+        var edited = whileRowIsLocked("update meal_foods set amount = 150 where id = " + position, edit);
+        assertStatus(edited, 200);
+        assertThat(edited.getBody().at("/foods/0/amount").asDouble()).isEqualTo(200);
+
+        assertProblem(whileRowIsLocked("update meal_foods set amount = 150 where id = " + position,
+                () -> call(DELETE, "/api/user/meal/delete-food/" + position, null, annaToken)), 409, "CONCURRENT_CHANGE");
+        assertProblem(whileRowIsLocked("delete from meal_foods where id = " + position, edit), 409, "CONCURRENT_CHANGE");
+
+        long dayId = day.get("dietDayId").asLong();
+        assertProblem(whileRowIsLocked("update diet_days set diet_date = '2026-12-30' where id = " + dayId,
+                () -> call(DELETE, "/api/user/diet-day/delete/" + dayId, null, annaToken)), 409, "CONCURRENT_CHANGE");
+        assertStatus(call(DELETE, "/api/user/diet-day/delete/" + dayId, null, annaToken), 204);
+    }
+
+    /** The request starts while another transaction has changed the row but not finished. */
+    private ResponseEntity<JsonNode> whileRowIsLocked(String change, Supplier<ResponseEntity<JsonNode>> request) {
+        return new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).execute(status -> {
+            assertThat(jdbc.update(change)).isEqualTo(1);
+            var response = CompletableFuture.supplyAsync(request, THREADS);
+            assertThatThrownBy(() -> response.get(400, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            return response;
+        }).join();
+    }
+
     /** Meals have no fixed order in the response. */
     private Map<String, Object> storedDay(String path, String token) {
         var response = call(GET, path, null, token);
@@ -671,7 +702,7 @@ class ApiTest extends IntegrationTest {
 
     private static void whileDatabaseRejects(String operation, String condition, Runnable action) {
         // Only root may create triggers when the binary log is enabled.
-        var root = new JdbcTemplate(new DriverManagerDataSource(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword()));
+        var root = new JdbcTemplate(new DriverManagerDataSource(DATABASE.getJdbcUrl(), "root", DATABASE.getPassword()));
         root.execute("CREATE TRIGGER forced_failure BEFORE " + operation + " FOR EACH ROW BEGIN IF " + condition
                 + " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced failure'; END IF; END");
         try {
