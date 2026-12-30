@@ -5,16 +5,19 @@ set -eu
 
 usage() {
   cat >&2 <<'TEXT'
-Usage: sh deploy/deploy.sh SERVER [deploy|rollback|restore|status]
+Usage: sh deploy/deploy.sh SERVER [deploy|rollback|restore|status|backup|load NAME]
 
 SERVER is a name from ~/.ssh/config or ssh://user@host:port.
   deploy    build, install and start a new version (default)
   rollback  start the previous version again; the database must not have changed between them
   restore   like rollback, but also brings back the database from before the current version
   status    show installed versions and backups
+  backup    save the database now and download it to this computer
+  load      bring back the database from the backup NAME, shown by status
 
 FRONTEND_DIR  frontend repository, when it is not next to this one
 SSH_OPTIONS   additional options of ssh, e.g. "-i key"
+BACKUP_DIR    directory for downloaded backups, ~/well-eater-backups by default
 TEXT
   exit 2
 }
@@ -24,11 +27,21 @@ fail() {
   exit 1
 }
 
-[ $# -ge 1 ] && [ $# -le 2 ] || usage
+[ $# -ge 1 ] || usage
 server=$1
 action=${2:-deploy}
 case $server in -*) usage ;; esac
-case $action in deploy | rollback | restore | status) ;; *) usage ;; esac
+argument=
+case $action in
+  deploy | rollback | restore | status | backup) [ $# -le 2 ] || usage ;;
+  load)
+    [ $# -eq 3 ] || usage
+    argument=$3
+    # It becomes a part of a command on the server.
+    case $argument in *[!A-Za-z0-9.-]* | .* | -* | '') usage ;; esac
+    ;;
+  *) usage ;;
+esac
 
 backend=$(cd "$(dirname "$0")/.." && pwd)
 frontend=${FRONTEND_DIR:-$backend/../well-eater-frontend}
@@ -54,12 +67,12 @@ commit_of() {
 
 mkdir "$work/upload"
 cp "$backend/deploy/server.sh" "$work/upload/"
-version=
 if [ "$action" = deploy ]; then
   [ -f "$frontend/package.json" ] || fail "Frontend not found in $frontend. Set FRONTEND_DIR."
   backend_commit=$(commit_of "$backend")
   frontend_commit=$(commit_of "$frontend")
   version=$(date -u +%Y%m%d-%H%M%S)-$backend_commit-$frontend_commit
+  argument=$version
 
   echo "Building $version"
   (cd "$backend" && sh ./mvnw -B -ntp -q clean verify)
@@ -77,5 +90,17 @@ fi
 echo "Connecting to $server"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$work/upload" -czf - . |
   remote "$server" 'rm -rf ~/well-eater-upload && mkdir -m 700 ~/well-eater-upload && tar -C ~/well-eater-upload -xzf -'
-# A terminal, because sudo and "restore" ask questions.
-remote -t "$server" "cd ~/well-eater-upload && if [ \"\$(id -u)\" = 0 ]; then sh server.sh $action $version; else sudo sh server.sh $action $version; fi"
+# The user who may download the copy.
+[ "$action" != backup ] || argument='$(id -u)'
+# A terminal, because sudo, "restore" and "load" ask questions.
+remote -t "$server" "cd ~/well-eater-upload && if [ \"\$(id -u)\" = 0 ]; then sh server.sh $action $argument; else sudo sh server.sh $action $argument; fi"
+
+if [ "$action" = backup ]; then
+  umask 077
+  directory=${BACKUP_DIR:-$HOME/well-eater-backups}
+  mkdir -p "$directory"
+  file=$directory/$(date -u +%Y%m%d-%H%M%S)-monthly.sql.gz
+  remote "$server" 'cat ~/well-eater-upload/download.sql.gz && rm -f ~/well-eater-upload/download.sql.gz' > "$file"
+  gzip -dc "$file" | tail -n 1 | grep -q '^-- Dump completed' || fail "$file is damaged. Try again."
+  echo "Downloaded $file"
+fi

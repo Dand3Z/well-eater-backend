@@ -49,7 +49,9 @@ until sql 'select 1' > /dev/null 2>&1; do sleep 1; done
 on_server 'echo 0 > /proc/sys/net/ipv6/conf/lo/disable_ipv6'
 docker cp -q "$jar" "$server:/root/app.jar"
 docker cp -q deploy/server.sh "$server:/root/server.sh"
-docker cp -q deploy/systemd/welleater.service "$server:/etc/systemd/system/"
+for unit in welleater.service welleater-backup.service welleater-backup.timer; do
+  docker cp -q "deploy/systemd/$unit" "$server:/etc/systemd/system/"
+done
 docker cp -q deploy/systemd/welleater.service.d "$server:/etc/systemd/system/"
 docker cp -q "$frontend/deploy/nginx/well-eater.conf" "$server:/etc/nginx/sites-enabled/well-eater"
 ls src/main/resources/db/migration | on_server 'cat > /root/migrations.txt'
@@ -131,6 +133,30 @@ run 0 deploy "$five"
 expect page "$(page)" "page five"
 expect "private backups" "$(on_server 'stat -c %a /srv/well-eater/backups /srv/well-eater/backups/*.gz | sort -u | tr "\n" " "')" "600 700 "
 expect "kept backups" "$(on_server 'ls /srv/well-eater/backups | wc -l')" 5
+
+step "The monthly backup"
+on_server 'for month in 01 02 03 04 05 06 07 08 09 10 11 12; do touch -d 2025-01-01 /srv/well-eater/monthly/2025$month"01-033000-monthly.sql.gz"; done'
+run 0 status
+expect "warning about old backups" "$(echo "$output" | grep -c WARNING)" 1
+on_server 'systemctl enable -q --now welleater-backup.timer && systemctl start welleater-backup.service'
+expect "kept monthly backups" "$(on_server 'ls /srv/well-eater/monthly | wc -l')" 12
+expect "removed the oldest" "$(on_server 'ls /srv/well-eater/monthly | head -n 1')" 20250201-033000-monthly.sql.gz
+expect timer "$(on_server 'systemctl is-active welleater-backup.timer')" active
+run 0 status
+expect "warning about old backups" "$(echo "$output" | grep -c WARNING)" 0
+monthly=$(on_server 'ls /srv/well-eater/monthly | tail -n 1')
+sql "delete from macronutrients where id = 7; create table added_later (id int)"
+run 1 load no-such-backup.sql.gz
+run 0 load "$monthly"
+expect "loaded row" "$(sql 'select count(*) from macronutrients where id = 7')" 1
+expect "added table" "$(sql "show tables like 'added_later'")" ""
+expect current "$(version current)" "$five"
+expect health "$(health)" '{"status":"UP"}'
+on_server 'mv /usr/bin/mariadb-dump /usr/bin/mariadb-dump.real; printf "#!/bin/sh\necho cut off\n" > /usr/bin/mariadb-dump; chmod +x /usr/bin/mariadb-dump'
+expect "failed backup" "$(on_server 'systemctl start welleater-backup.service 2> /dev/null || echo failed')" failed
+expect "monthly backups after a failure" "$(on_server 'ls /srv/well-eater/monthly | wc -l; gzip -t /srv/well-eater/monthly/'"$monthly"' && echo good')" "12
+good"
+on_server 'mv /usr/bin/mariadb-dump.real /usr/bin/mariadb-dump'
 run 0 status
 echo "$output"
 echo "All steps passed"

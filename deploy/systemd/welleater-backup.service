@@ -1,0 +1,9 @@
+# Installation: deploy/README.md. Started by welleater-backup.timer.
+[Unit]
+Description=Backup of the WellEater database
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /srv/well-eater/server.sh backup

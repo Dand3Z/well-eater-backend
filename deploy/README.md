@@ -8,7 +8,8 @@ Serwer działa bez Dockera: nginx podaje frontend i przekazuje `/api/` do backen
 | `well-eater-backend/deploy/systemd/welleater.service` | `/etc/systemd/system/` |
 | `well-eater-backend/deploy/systemd/welleater.service.d/hardening.conf` | `/etc/systemd/system/welleater.service.d/` |
 | brak (hasła i klucze) | `/etc/default/welleater.env` |
-| `well-eater-backend/deploy/server.sh` | nigdzie na stałe; przesyła go `deploy.sh` |
+| `well-eater-backend/deploy/systemd/welleater-backup.service`, `.timer` | `/etc/systemd/system/` |
+| `well-eater-backend/deploy/server.sh` | `/srv/well-eater/server.sh`; wgrywa go `deploy.sh` |
 
 Zmiany rób w repozytorium, a potem kopiuj na serwer. Konfigurację nginx sprawdzają testy E2E frontendu: cały zestaw przechodzi przez nią w prawdziwym nginx.
 
@@ -51,6 +52,48 @@ Skrypt sprawdzisz bez dotykania produkcji na jednorazowym serwerze w Dockerze, z
 ```text
 sh ./mvnw -DskipTests package && sh deploy/test/test.sh
 ```
+
+## Kopie bazy
+
+Kopie powstają same i leżą na serwerze aplikacji, czyli na innej maszynie niż baza mikr.us:
+
+| Kiedy | Gdzie | Ile zostaje |
+|---|---|---|
+| 1. dnia miesiąca o 3:30, a jeśli serwer był wtedy wyłączony, po starcie | `/srv/well-eater/monthly` | 12 |
+| przed każdą nową wersją | `/srv/well-eater/backups` | 5 |
+
+`status` pokazuje listę kopii i ostrzega, gdy od 35 dni nie powstała comiesięczna.
+
+Obie maszyny należą do mikr.us, więc co jakiś czas, np. raz na kwartał, pobierz kopię także na swój komputer. To polecenie robi nową kopię i zapisuje ją w `~/well-eater-backups`:
+
+```text
+sh deploy/deploy.sh SERWER backup
+```
+
+Plik zawiera dane użytkowników: nie wysyłaj go nikomu i nie trzymaj w katalogu repozytorium. Czy da się go odtworzyć, sprawdzisz w Dockerze, w jednorazowej bazie bez dostępu do sieci:
+
+```text
+sh deploy/check-backup.sh ~/well-eater-backups/PLIK.sql.gz
+```
+
+### Odtworzenie
+
+**Zastępuje całą bazę kopią**, więc znika wszystko, co zapisano później. Nazwę kopii weź ze `status`:
+
+```text
+sh deploy/deploy.sh SERWER load NAZWA.sql.gz
+```
+
+Skrypt prosi o potwierdzenie, zapisuje obecny stan bazy, wczytuje kopię i uruchamia bieżącą wersję, która w razie potrzeby sama wykona brakujące migracje.
+
+Kopię z komputera najpierw odeślij na serwer:
+
+```text
+ssh SERWER 'umask 077; cat > kopia.sql.gz' < ~/well-eater-backups/PLIK.sql.gz
+ssh -t SERWER 'sudo install -m 600 kopia.sql.gz /srv/well-eater/monthly/PLIK.sql.gz && rm kopia.sql.gz'
+```
+
+Nie zmieniaj nazwy pliku: zaczyna się od daty, po której `status` go pokazuje, a skrypt usuwa najstarsze kopie.
 
 ## Przejście z wersji 1.0 na 2.0
 
@@ -113,7 +156,7 @@ WELL_EATER_CORS_ALLOWED_ORIGINS=https://welleater.bieda.it,https://welleater.toj
 ```text
 sudo chown root:root /etc/default/welleater.env && sudo chmod 600 /etc/default/welleater.env
 cd ~/konfiguracja-2.0
-sudo cp well-eater-backend/deploy/systemd/welleater.service /etc/systemd/system/
+sudo cp well-eater-backend/deploy/systemd/welleater*.service well-eater-backend/deploy/systemd/welleater-backup.timer /etc/systemd/system/
 sudo mkdir -p /etc/systemd/system/welleater.service.d
 sudo cp well-eater-backend/deploy/systemd/welleater.service.d/hardening.conf /etc/systemd/system/welleater.service.d/
 sudo systemctl daemon-reload
@@ -151,7 +194,16 @@ sudo tail -1 /var/log/nginx/well-eater.access.log
 
 Od tej zmiany log nginx zawiera adresy IP użytkowników, czyli dane osobowe. Nie udostępniaj go.
 
-### 7. Sprawdzenie całości
+### 7. Comiesięczna kopia
+
+```text
+sudo systemctl enable --now welleater-backup.timer
+sudo systemctl start welleater-backup.service && sudo ls -l /srv/well-eater/monthly
+```
+
+Drugie polecenie robi pierwszą kopię od razu, więc widać, że działa.
+
+### 8. Sprawdzenie całości
 
 - `https://welleater.tojest.dev` i `https://welleater.bieda.it` otwierają stronę, także po odświeżeniu podstrony `/products`.
 - Logowanie działa pod oboma adresami, dawne dni i posiłki są na miejscu, dodanie i usunięcie produktu z posiłku działa.
@@ -191,6 +243,7 @@ Dotyczy tylko pierwszego przejścia; później wystarczą `rollback` i `restore`
 sudo systemctl stop welleater
 mariadb -h HOST -P 3306 -u UŻYTKOWNIK -p BAZA < ~/kopia-1.0/baza.sql
 sudo rm -f /etc/systemd/system/welleater.service.d/hardening.conf
+sudo systemctl disable --now welleater-backup.timer
 sudo cp ~/kopia-1.0/welleater.service /etc/systemd/system/
 sudo cp ~/kopia-1.0/welleater.env /etc/default/welleater.env
 sudo systemctl daemon-reload

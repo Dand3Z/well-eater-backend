@@ -1,10 +1,12 @@
 #!/bin/sh
-# Runs on the server as root; sent and started by deploy.sh.
+# Runs on the server as root; sent and started by deploy.sh, and once a month by welleater-backup.timer.
 #
 # /srv/well-eater/releases/VERSION/  well-eater.jar, frontend/, migrations.txt
 # /srv/well-eater/current            link to the running version; used by nginx and systemd
 # /srv/well-eater/previous           link to the version before it
 # /srv/well-eater/backups/           the database from before each version
+# /srv/well-eater/monthly/           regular copies of the database
+# /srv/well-eater/server.sh          this file, for the timer
 set -eu
 
 ROOT=/srv/well-eater
@@ -13,6 +15,7 @@ SERVICE=welleater
 PAGE=http://127.0.0.1:3360/
 KEPT_RELEASES=3
 KEPT_BACKUPS=5
+KEPT_MONTHLY=12
 START_SECONDS=${START_SECONDS:-120}
 
 fail() {
@@ -48,9 +51,10 @@ schema_state() {
   query 'select count(*), sum(success) from flyway_schema_history' 2>/dev/null || echo unknown
 }
 
+# back_up DIRECTORY/NAME
 back_up() {
   echo "Saving the database"
-  file=$ROOT/backups/$1.sql
+  file=$ROOT/$1.sql
   (umask 077 && with_database "$dump" --single-transaction --no-tablespaces "$database" > "$file") || return 1
   # A dump that was cut off has no such line.
   tail -n 1 "$file" | grep -q '^-- Dump completed' || return 1
@@ -64,8 +68,9 @@ remove_release() {
   rm -rf "/srv/well-eater/releases/${1:?}"
 }
 
+# remove_backup DIRECTORY NAME
 remove_backup() {
-  rm -f "/srv/well-eater/backups/${1:?}"
+  rm -f "/srv/well-eater/${1:?}/${2:?}"
 }
 
 version_of() {
@@ -115,7 +120,11 @@ remove_old() {
       remove_release "$old_release"
     fi
   done
-  listed backups | tail -n +$((KEPT_BACKUPS + 1)) | while read -r old_backup; do remove_backup "$old_backup"; done
+  keep_backups backups "$KEPT_BACKUPS"
+}
+
+keep_backups() {
+  listed "$1" | tail -n +$(($2 + 1)) | while read -r old_backup; do remove_backup "$1" "$old_backup"; done
 }
 
 # Never leave the page switched off after an unexpected error or a lost connection.
@@ -139,11 +148,13 @@ deploy() {
   mv release "$ROOT/releases/$version"
   chown -R root:root "$ROOT/releases/$version"
   chmod -R u=rwX,go=rX "$ROOT/releases/$version"
+  install -m 755 server.sh "$ROOT/.server.sh"
+  mv "$ROOT/.server.sh" "$ROOT/server.sh"
 
   stop_service
-  if ! back_up "$version"; then
+  if ! back_up "backups/$version"; then
     remove_release "$version"
-    remove_backup "$version.sql"
+    remove_backup backups "$version.sql"
     fail "The database could not be saved. The old version is starting again."
   fi
   before=$(schema_state)
@@ -202,9 +213,9 @@ rollback() {
   switch_to_previous
 }
 
-restore() {
-  require_previous
-  backup=$ROOT/backups/$current.sql.gz
+# load_database FILE EXPLANATION; asks, stops the service and leaves it stopped
+load_database() {
+  backup=$1
   [ -f "$backup" ] || fail "There is no $backup."
   gzip -t "$backup" || fail "$backup is damaged."
   # Tables added later are not in the backup and would block the same migration next time.
@@ -212,7 +223,7 @@ restore() {
     gzip -dc "$backup" | grep -F "CREATE TABLE \`$table\`" > /dev/null || echo "$table"
   done)
 
-  echo "This brings back the database from before $current and starts $previous."
+  echo "$2"
   echo "EVERYTHING users saved since then will be lost: $(date -r "$backup")."
   for table in $added; do echo "The table $table will be removed."; done
   printf 'Type RESTORE to continue: '
@@ -220,7 +231,7 @@ restore() {
   [ "$answer" = RESTORE ] || fail "Nothing was changed."
 
   stop_service
-  back_up "$(date -u +%Y%m%d-%H%M%S)-before-restore" || fail "The present database could not be saved. Nothing was changed."
+  back_up "backups/$(date -u +%Y%m%d-%H%M%S)-before-restore" || fail "The present database could not be saved. Nothing was changed."
   {
     echo 'SET FOREIGN_KEY_CHECKS=0;'
     for table in $added; do echo "DROP TABLE \`$table\`;"; done
@@ -229,15 +240,54 @@ restore() {
     stopped=no
     fail "Restoring failed; the service is stopped. The database from a moment ago is in $ROOT/backups."
   }
+}
+
+restore() {
+  require_previous
+  load_database "$ROOT/backups/$current.sql.gz" "This brings back the database from before $current and starts $previous."
   switch_to_previous
+}
+
+# load NAME; the running version stays and updates an older database by itself
+load() {
+  current=$(version_of current)
+  for directory in monthly backups; do
+    if [ -f "$ROOT/$directory/$1" ]; then
+      load_database "$ROOT/$directory/$1" "This brings back the database $1 and starts $current."
+      start_and_check || fail "$current does not work with this database. See: journalctl -u $SERVICE"
+      stopped=no
+      echo "Running $current"
+      return
+    fi
+  done
+  fail "There is no backup $1. See \"status\"."
+}
+
+# backup [USER]; with a user also leaves a copy to download in the present directory
+backup() {
+  name=monthly/$(date -u +%Y%m%d-%H%M%S)-monthly
+  if ! back_up "$name"; then
+    remove_backup monthly "$(basename "$name").sql"
+    fail "The database could not be saved."
+  fi
+  keep_backups monthly "$KEPT_MONTHLY"
+  if [ -n "${1:-}" ]; then
+    install -m 600 -o "$1" "$ROOT/$name.sql.gz" download.sql.gz
+  fi
+  echo "Saved $name.sql.gz"
 }
 
 status() {
   echo "Current:  $(version_of current)"
   echo "Previous: $(version_of previous)"
   echo "Service:  $(systemctl is-active "$SERVICE" || true)"
-  echo "Backups:"
+  echo "Backups made before new versions:"
   listed backups
+  echo "Regular backups:"
+  listed monthly
+  if [ -z "$(find "$ROOT/monthly" -name '*.sql.gz' -mtime -35)" ]; then
+    echo "WARNING: no regular backup in the last 35 days. See: systemctl status welleater-backup.timer welleater-backup" >&2
+  fi
 }
 
 # --- start ------------------------------------------------------------------------------------
@@ -249,14 +299,16 @@ command -v curl > /dev/null || fail "Install curl."
 database=$(setting WELL_EATER_DATABASE)
 [ -n "$database" ] || fail "WELL_EATER_DATABASE is missing in $ENV_FILE."
 mkdir -p "$ROOT/releases"
-mkdir -p -m 700 "$ROOT/backups"
+mkdir -p -m 700 "$ROOT/backups" "$ROOT/monthly"
 exec 9> "$ROOT/.lock"
-flock -n 9 || fail "Another deployment is running."
+flock -w "$([ "${1:-}" = backup ] && echo 600 || echo 0)" 9 || fail "Another deployment is running."
 
 case ${1:-} in
   deploy) deploy "$2" ;;
   rollback) rollback ;;
   restore) restore ;;
+  backup) backup "${2:-}" ;;
+  load) load "$2" ;;
   status) status ;;
   *) fail "Unknown action." ;;
 esac
