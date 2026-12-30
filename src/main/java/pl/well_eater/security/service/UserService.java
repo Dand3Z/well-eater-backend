@@ -6,11 +6,15 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import pl.well_eater.exception.ApiException;
 import pl.well_eater.security.model.RoleEnum;
 import pl.well_eater.security.model.UserEntity;
+import pl.well_eater.security.repository.AccountStore;
 import pl.well_eater.security.repository.UserRepository;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.UUID;
 
 
 
@@ -18,12 +22,22 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class UserService implements UserDetailsService {
 
+    /** BCrypt does not accept more. */
+    private static final int MAX_PASSWORD_BYTES = 72;
+
     private final UserRepository userRepository;
+    private final AccountStore accountStore;
     private final PasswordEncoder passwordEncoder;
 
     /** The only spelling in which names are stored and searched. */
     public static String canonicalName(String username) {
         return username.strip().toLowerCase(Locale.ROOT);
+    }
+
+    public static void requireSupportedLength(String field, String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw ApiException.invalidField(field, "TOO_LONG", "Hasło jest za długie.");
+        }
     }
 
     @Override
@@ -38,14 +52,30 @@ public class UserService implements UserDetailsService {
         user.setUsername(canonicalName(user.getUsername()));
         user.setPassword(passwordEncoder.encode(user.getPassword()));
         user.setRoles(RoleEnum.ROLE_USER.toString());
-        return userRepository.save(user);
+        user.setSessionKey(newSessionKey());
+        return accountStore.create(user);
     }
 
     public UserEntity signUpAdmin(UserEntity admin) {
         admin.setUsername(canonicalName(admin.getUsername()));
         admin.setPassword(passwordEncoder.encode(admin.getPassword()));
         admin.setRoles(RoleEnum.ROLE_ADMIN + "," + RoleEnum.ROLE_USER);
-        return userRepository.save(admin);
+        admin.setSessionKey(newSessionKey());
+        return accountStore.create(admin);
+    }
+
+    /** Also ends all sessions of the account. */
+    public void changePassword(String username, String newPassword) {
+        userRepository.changePassword(username, passwordEncoder.encode(newPassword), newSessionKey());
+    }
+
+    /** Deletes the diary too; products added to the shared catalogue lose the name of the author. */
+    public void deleteAccount(String username) {
+        accountStore.delete(username);
+    }
+
+    private static String newSessionKey() {
+        return UUID.randomUUID().toString();
     }
 
     public boolean existsByUsername(String username) {

@@ -21,11 +21,16 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import pl.well_eater.exception.ApiException;
 import pl.well_eater.exception.ErrorCode;
 import pl.well_eater.security.model.RoleEnum;
+import pl.well_eater.security.service.CustomUserDetails;
+import pl.well_eater.security.service.JwtService;
+
+import java.util.Objects;
 
 @Configuration
 @EnableWebSecurity
@@ -67,9 +72,13 @@ public class SecurityConfig {
                 .build();
     }
 
-    /** Reads the account on every request, so a deleted account or a removed role loses access at once. */
+    /** Reads the account on every request, so a deleted account, a removed role or a changed password works at once. */
     private static AbstractAuthenticationToken currentAccount(UserDetailsService accounts, Jwt token) {
         UserDetails account = accounts.loadUserByUsername(token.getSubject());
+        String sessionKey = account instanceof CustomUserDetails details ? details.getSessionKey() : null;
+        if (!Objects.equals(sessionKey, token.getClaimAsString(JwtService.SESSION_KEY))) {
+            throw new InvalidBearerTokenException("The session has ended");
+        }
         return UsernamePasswordAuthenticationToken.authenticated(account, null, account.getAuthorities());
     }
 

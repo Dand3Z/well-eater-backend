@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import pl.well_eater.model.FoodCategory;
@@ -31,4 +32,8 @@ public interface FoodRepository extends JpaRepository<FoodEntity, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT f FROM FoodEntity f WHERE f.id = :id")
     Optional<FoodEntity> findForChange(@Param("id") long id);
+
+    @Modifying
+    @Query("UPDATE FoodEntity f SET f.addedBy = :newAuthor WHERE f.addedBy = :author")
+    void changeAuthor(@Param("author") String author, @Param("newAuthor") String newAuthor);
 }

@@ -90,6 +90,8 @@ class ApiTest extends IntegrationTest {
             new Endpoint(POST, "/api/user/food/create", Access.USER),
             new Endpoint(PUT, "/api/user/food/update/{foodId}", Access.USER),
             new Endpoint(PATCH, "/api/user/food/to-delete/mark/{foodId}", Access.USER),
+            new Endpoint(POST, "/api/user/account/change-password", Access.USER),
+            new Endpoint(POST, "/api/user/account/delete", Access.USER),
             new Endpoint(POST, "/api/user/diet-day/create", Access.USER),
             new Endpoint(GET, "/api/user/diet-day/get/{dietDayId}", Access.USER),
             new Endpoint(GET, "/api/user/diet-day/get/{dietDayId}/stats", Access.USER),
@@ -208,6 +210,7 @@ class ApiTest extends IntegrationTest {
     /** Header and claims written by version 1.0, so that its sessions survive the upgrade. */
     @Test
     void tokenIssuedByPreviousVersionStillWorks() throws Exception {
+        jdbc.update("update users set session_key = null where username = ?", anna);
         assertStatus(callWithToken(token("{\"alg\":\"ES256\"}", anna, 60, JWT_KEYS.getPrivate())), 200);
     }
 
@@ -316,6 +319,91 @@ class ApiTest extends IntegrationTest {
         assertThat(responses).filteredOn(response -> response.getStatusCode().value() == 409).hasSize(3);
     }
 
+
+    @Test
+    void newPasswordReplacesTheOldOneAndEndsOtherSessions() {
+        String otherSession = logIn(anna).getBody().get("token").asText();
+        var changed = changePassword(PASSWORD, "nowe-haslo", annaToken);
+        assertStatus(changed, 200);
+        assertThat(changed.getBody().get("roles")).extracting(JsonNode::asText).containsExactly("ROLE_USER");
+        assertThat(changed.getBody().has("expiresAt")).isTrue();
+
+        assertStatus(callWithToken(changed.getBody().get("token").asText()), 200);
+        assertProblem(callWithToken(annaToken), 401, "INVALID_TOKEN");
+        assertProblem(callWithToken(otherSession), 401, "INVALID_TOKEN");
+        assertStatus(callWithToken(bartekToken), 200);
+        assertProblem(logIn(anna, PASSWORD), 401, "INVALID_CREDENTIALS");
+        assertStatus(callWithToken(logIn(anna, "nowe-haslo").getBody().get("token").asText()), 200);
+    }
+
+    @Test
+    void newPasswordMustFollowTheRules() {
+        for (String[] example : new String[][] {{"1234567", "TOO_SHORT"}, {" ".repeat(9), "REQUIRED"}, {"ą".repeat(37), "TOO_LONG"}}) {
+            var response = changePassword(PASSWORD, example[0], annaToken);
+            assertProblem(response, 400, "VALIDATION_FAILED");
+            assertThat(fieldErrors(response)).containsExactly("newPassword " + example[1]);
+        }
+        assertStatus(callWithToken(annaToken), 200);
+        assertStatus(logIn(anna), 200);
+    }
+
+    @Test
+    void accountOperationsNeedCurrentPasswordAndLimitGuessing() {
+        for (int i = 0; i < 5; i++) {
+            var response = i % 2 == 0 ? changePassword("wrong", "nowe-haslo", annaToken) : deleteAccount("wrong", annaToken);
+            // Not 401, which would mean the end of the session.
+            assertProblem(response, 400, "VALIDATION_FAILED");
+            assertThat(fieldErrors(response)).containsExactly("currentPassword INVALID");
+        }
+        assertProblem(changePassword(PASSWORD, "nowe-haslo", annaToken), 429, "TOO_MANY_ATTEMPTS");
+        assertProblem(deleteAccount(PASSWORD, annaToken), 429, "TOO_MANY_ATTEMPTS");
+        assertStatus(callWithToken(annaToken), 200);
+    }
+
+    @Test
+    void deletedAccountTakesItsDiaryAndLeavesProductsWithoutTheName() {
+        long foodId = createFood("Zupa", 40);
+        var day = createDay("2026-12-28");
+        call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId(day, "LUNCH"), "foodId", foodId, "amount", 100), annaToken);
+        var bartekDay = call(POST, "/api/user/diet-day/create", Map.of("dietDate", "2026-12-28"), bartekToken).getBody();
+        call(POST, "/api/user/meal/add-food", Map.of("mealId", mealId(bartekDay, "LUNCH"), "foodId", foodId, "amount", 50), bartekToken);
+        long otherMeals = jdbc.queryForObject("select count(*) from meals where diet_day_id <> ?", Long.class, dayId(day));
+
+        assertStatus(deleteAccount(PASSWORD, annaToken), 204);
+
+        assertProblem(callWithToken(annaToken), 401, "INVALID_TOKEN");
+        assertProblem(logIn(anna), 401, "INVALID_CREDENTIALS");
+        assertThat(jdbc.queryForObject("select count(*) from diet_days where username = ?", Integer.class, anna)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from meals", Long.class)).isEqualTo(otherMeals);
+        assertThat(jdbc.queryForObject("select added_by from foods where id = ?", String.class, foodId)).isEqualTo("system");
+        assertThat(call(GET, "/api/user/meal/get/" + mealId(bartekDay, "LUNCH"), null, bartekToken).getBody().at("/foods/0/name").asText()).isEqualTo("Zupa");
+    }
+
+    @Test
+    void nextOwnerOfTheNameGetsNothingFromThePreviousOne() {
+        assertStatus(deleteAccount(PASSWORD, annaToken), 204);
+        // Left by a request that was still running, or by an account deleted directly in the database.
+        jdbc.update("insert into diet_days (username, diet_date) values (?, '2026-12-28')", anna);
+        assertStatus(signUp(anna, PASSWORD), 201);
+
+        assertProblem(callWithToken(annaToken), 401, "INVALID_TOKEN");
+        String token = logIn(anna).getBody().get("token").asText();
+        assertThat(call(GET, "/api/user/diet-day/get/by-date?startDate=2026-12-28&endDate=2026-12-28", null, token).getBody()).isEmpty();
+    }
+
+    @Test
+    void administratorCannotBeDeleted() {
+        assertProblem(deleteAccount(PASSWORD, adminToken), 403, "ACCESS_DENIED");
+        assertStatus(callWithToken(adminToken), 200);
+    }
+
+    private ResponseEntity<JsonNode> changePassword(String current, String next, String token) {
+        return call(POST, "/api/user/account/change-password", Map.of("currentPassword", current, "newPassword", next), token);
+    }
+
+    private ResponseEntity<JsonNode> deleteAccount(String password, String token) {
+        return call(POST, "/api/user/account/delete", Map.of("currentPassword", password), token);
+    }
 
     @Test
     void loginRejectsWrongPasswordAndUnknownUserInTheSameWay() {

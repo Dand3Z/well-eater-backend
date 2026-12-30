@@ -24,4 +24,8 @@ public class UserEntity {
     private String username;
     private String password;
     private String roles;
+
+    /** Changing it ends all sessions; null only in accounts created before version 2.0. */
+    @Column(name = "session_key")
+    private String sessionKey;
 }

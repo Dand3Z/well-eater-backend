@@ -14,11 +14,13 @@ public class CustomUserDetails implements UserDetails {
 
     private String username;
     private String password;
+    private String sessionKey;
     private List<GrantedAuthority> authorities;
 
     public CustomUserDetails(UserEntity user) {
         this.username = user.getUsername();
         this.password = user.getPassword();
+        this.sessionKey = user.getSessionKey();
         this.authorities = Arrays.stream(user.getRoles().split(","))
                 .map(SimpleGrantedAuthority::new)
                 .collect(Collectors.toUnmodifiableList());
@@ -27,6 +29,10 @@ public class CustomUserDetails implements UserDetails {
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return authorities;
+    }
+
+    public String getSessionKey() {
+        return sessionKey;
     }
 
     @Override

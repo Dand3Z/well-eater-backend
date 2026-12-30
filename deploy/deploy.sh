@@ -69,6 +69,9 @@ mkdir "$work/upload"
 cp "$backend/deploy/server.sh" "$work/upload/"
 if [ "$action" = deploy ]; then
   [ -f "$frontend/package.json" ] || fail "Frontend not found in $frontend. Set FRONTEND_DIR."
+  # The privacy policy must say who is responsible for the data.
+  grep -qs '^VITE_WELL_EATER_ADMINISTRATOR=.' "$frontend/.env.production.local" ||
+    fail "Set VITE_WELL_EATER_ADMINISTRATOR (name and contact) in $frontend/.env.production.local."
   backend_commit=$(commit_of "$backend")
   frontend_commit=$(commit_of "$frontend")
   version=$(date -u +%Y%m%d-%H%M%S)-$backend_commit-$frontend_commit

@@ -15,6 +15,12 @@ Zmiany rób w repozytorium, a potem kopiuj na serwer. Konfigurację nginx sprawd
 
 ## Nowa wersja
 
+Za pierwszym razem utwórz `well-eater-frontend/.env.production.local` z danymi administratora, które pokaże polityka prywatności. Plik jest ignorowany przez Git, ale jego treść będzie publiczna na stronie:
+
+```text
+VITE_WELL_EATER_ADMINISTRATOR=Imię Nazwisko, adres@example.com
+```
+
 Zatwierdź zmiany w obu repozytoriach i z katalogu `well-eater-backend` uruchom:
 
 ```text
@@ -85,6 +91,8 @@ sh deploy/deploy.sh SERWER load NAZWA.sql.gz
 ```
 
 Skrypt prosi o potwierdzenie, zapisuje obecny stan bazy, wczytuje kopię i uruchamia bieżącą wersję, która w razie potrzeby sama wykona brakujące migracje.
+
+Wracają też konta usunięte po zrobieniu kopii i dawne hasła. Jeśli wiesz, że ktoś w tym czasie usunął konto, usuń je ponownie.
 
 Kopię z komputera najpierw odeślij na serwer:
 
@@ -192,7 +200,7 @@ sudo tail -1 /var/log/nginx/well-eater.access.log
 - **`2a01:4f9:c012:f2aa::1`:** pośrednik nie przekazuje adresu z Cloudflare. **Nie ustawiaj tej zmiennej**, bo limit logowań uznałby wszystkich za jedną osobę. Bez niej działa limit na konto.
 - **Inny adres pośrednika:** mikr.us go zmienił. Popraw `set_real_ip_from` w repozytorium i na serwerze.
 
-Od tej zmiany log nginx zawiera adresy IP użytkowników, czyli dane osobowe. Nie udostępniaj go.
+Od tej zmiany log nginx zawiera adresy IP użytkowników, czyli dane osobowe. Nie udostępniaj go. Polityka prywatności obiecuje usuwanie go po około dwóch tygodniach; sprawdź, że `cat /etc/logrotate.d/nginx` pokazuje `daily` i `rotate 14`.
 
 ### 7. Comiesięczna kopia
 

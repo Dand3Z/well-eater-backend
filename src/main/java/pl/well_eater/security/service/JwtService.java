@@ -17,19 +17,24 @@ import java.time.temporal.ChronoUnit;
 @RequiredArgsConstructor
 public class JwtService {
 
+    /** The key of the account at the time of login; missing for accounts without a key. */
+    public static final String SESSION_KEY = "key";
+
     private static final JwsHeader HEADER = JwsHeader.with(SignatureAlgorithm.ES256).build();
 
     private final JwtEncoder encoder;
     private final JwtProperties properties;
 
-    public Jwt issueToken(String username) {
+    public Jwt issueToken(String username, String sessionKey) {
         // Tokens store whole seconds, so the returned expiration time must not be more precise.
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .subject(username)
                 .issuedAt(now)
-                .expiresAt(now.plus(properties.expirationTime()))
-                .build();
-        return encoder.encode(JwtEncoderParameters.from(HEADER, claims));
+                .expiresAt(now.plus(properties.expirationTime()));
+        if (sessionKey != null) {
+            claims.claim(SESSION_KEY, sessionKey);
+        }
+        return encoder.encode(JwtEncoderParameters.from(HEADER, claims.build()));
     }
 }
