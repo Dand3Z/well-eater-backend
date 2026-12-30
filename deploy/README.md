@@ -126,10 +126,33 @@ Od tej zmiany log nginx zawiera adresy IP użytkowników, czyli dane osobowe. Ni
 
 - `https://welleater.tojest.dev` i `https://welleater.bieda.it` otwierają stronę, także po odświeżeniu podstrony `/products`.
 - Logowanie działa pod oboma adresami, dawne dni i posiłki są na miejscu, dodanie i usunięcie produktu z posiłku działa.
+- `curl -s 'http://[::1]:8080/actuator/health'` zwraca `{"status":"UP"}`.
 - `ss -tln | grep 8080` pokazuje tylko `[::1]:8080`.
 - `curl -sI https://welleater.tojest.dev | grep -i cache-control` zwraca `no-cache`.
 
 Kopię i stary katalog frontendu zachowaj, aż uznasz wersję 2.0 za sprawdzoną.
+
+## Gdy strona nie działa
+
+Zacznij od stanu backendu:
+
+```text
+curl -s 'http://[::1]:8080/actuator/health'
+```
+
+| Wynik | Przyczyna | Co dalej |
+|---|---|---|
+| `{"status":"UP"}` | backend i baza działają | problem jest w nginx lub przed nim: `sudo nginx -t`, `sudo tail /var/log/nginx/well-eater.error.log` |
+| `{"status":"DOWN"}` | zwykle brak połączenia z bazą | przyczynę pokaże `sudo journalctl -u welleater -n 50`; jeśli zawiodła baza mikr.us, backend sam wznowi pracę, gdy ona wróci |
+| brak odpowiedzi | backend nie działa albo właśnie startuje | `systemctl status welleater` i `sudo journalctl -u welleater -n 100` |
+
+Użytkownik podał numer błędu? Znajdź cały przebieg żądania:
+
+```text
+sudo journalctl -u welleater | grep NUMER
+```
+
+Log zajmuje zbyt dużo miejsca? `journalctl --disk-usage` pokaże ile, a `sudo journalctl --vacuum-time=60d` zostawi ostatnie dwa miesiące. Dotyczy to logów wszystkich usług na serwerze.
 
 ## Powrót do wersji 1.0
 

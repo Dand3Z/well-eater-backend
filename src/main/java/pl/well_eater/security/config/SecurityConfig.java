@@ -35,6 +35,7 @@ public class SecurityConfig {
     /** Everything a guest may do; any other address requires a role or is closed. */
     private static final String[] PUBLIC_POST = {"/api/auth/signup", "/api/auth/login"};
     private static final String[] PUBLIC_GET = {
+            "/actuator/health",
             "/api/user/food/search/by-text",
             "/api/user/food/search/by-type",
             "/api/user/food/search/by-category",

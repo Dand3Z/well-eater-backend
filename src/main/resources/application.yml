@@ -8,6 +8,20 @@ logging:
     correlation: "[%X{requestId:-}] "
   level:
     root: INFO
+    # Known false alarms about the explicit dialect below; they would hide real warnings.
+    org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator: ERROR
+    org.hibernate.orm.deprecation: ERROR
+# Only GET /actuator/health, for use on the server: nginx forwards nothing outside /api/.
+management:
+  endpoints:
+    web:
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
 spring:
   application:
     name: well-eater-backend
@@ -21,11 +35,21 @@ spring:
       max-lifetime: 28500000    # 7h 55 min
       idle-timeout: 600000      # 10 min
       keepalive-time: 300000    # 5 min
-      validation-timeout: 5000  # 5 sec
+      validation-timeout: 3000  # 3 sec
+      connection-timeout: 5000  # 5 sec; without the database users get an error instead of waiting
+      data-source-properties:
+        connectTimeout: 5000    # 5 sec
+        socketTimeout: 5000     # 5 sec; without it a silent connection blocks a request forever
+  # Separate connection without the limits above, because an interrupted migration would leave a half-changed schema.
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
   jackson:
     deserialization:
       fail-on-numbers-for-enums: true
   jpa:
+    open-in-view: true          # The default, stated to avoid a warning; views read lazy collections.
     hibernate:
       ddl-auto: validate
     properties:

@@ -171,6 +171,14 @@ W kodzie rzucaj `ApiException`; kontrolery nie potrzebują `try/catch`, bo odpow
 
 `requestId` jest też w nagłówku `X-Request-ID` i w każdej linii logu z tego żądania. Gdy użytkownik zgłosi błąd 500, znajdź po nim przyczynę: `journalctl -u welleater | grep <requestId>`.
 
+## Stan aplikacji i logi
+
+`GET /actuator/health` zwraca `{"status":"UP"}` i 200, a gdy aplikacja nie ma połączenia z bazą, `{"status":"DOWN"}` i 503. Szczegóły są tylko w logu. Pozostałe adresy Actuatora są wyłączone, a nginx nie przekazuje na zewnątrz niczego poza `/api/`.
+
+Baza, która milknie, nie blokuje żądań: backend czeka na połączenie i na odpowiedź po 5 sekund. Migracje mają osobne połączenie bez tego limitu, żeby nie zostały przerwane w połowie.
+
+Log jest zwykłym tekstem, wygodnym w `journalctl`. Jeśli logi ma kiedyś czytać program, ustaw `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`, a każda linia będzie obiektem JSON z tym samym `requestId`. Co robić, gdy strona nie działa: [deploy/README.md](deploy/README.md#gdy-strona-nie-działa).
+
 ## Build i testy
 
 ```sh
