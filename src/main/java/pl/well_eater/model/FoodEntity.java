@@ -41,6 +41,8 @@ public class FoodEntity {
     @Column(name = "unit", nullable = false)
     private UnitType unit;
 
+    /** The name of an account, so it must not leave the server. */
+    @JsonIgnore
     @Column(name = "added_by")
     private String addedBy;
 

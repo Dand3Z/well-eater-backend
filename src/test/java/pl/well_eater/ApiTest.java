@@ -204,7 +204,7 @@ class ApiTest extends IntegrationTest {
         String token = logIn(anna.toUpperCase()).getBody().get("token").asText();
         var created = call(POST, "/api/user/food/create", food("Twarozek", 1), token);
         assertStatus(created, 201);
-        assertThat(created.getBody().get("addedBy").asText()).isEqualTo(anna);
+        assertThat(authorOf(created.getBody().get("id").asLong())).isEqualTo(anna);
     }
 
     /** Header and claims written by version 1.0, so that its sessions survive the upgrade. */
@@ -397,6 +397,32 @@ class ApiTest extends IntegrationTest {
         assertStatus(callWithToken(adminToken), 200);
     }
 
+    @Test
+    void productsDoNotRevealWhoAddedThem() {
+        String name = "Autorski " + anna.replaceAll("\\D", "");
+        var created = call(POST, "/api/user/food/create", food(name, 40), annaToken);
+        String id = created.getBody().get("id").asText();
+        var responses = new ArrayList<>(List.of(created,
+                call(PUT, "/api/user/food/update/" + id, food(name, 41), annaToken),
+                call(GET, "/api/user/food/get/" + id, null, bartekToken),
+                call(GET, "/api/user/food/get-all?size=100", null, bartekToken),
+                call(GET, "/api/user/food/search/created-by-me", null, annaToken),
+                call(GET, "/api/user/food/search/by-text?text=" + name, null, null),
+                call(GET, "/api/user/food/search/by-category?size=100&category=" + created.getBody().get("category").asText(), null, null),
+                call(GET, "/api/user/food/search/by-type?size=100&type=" + created.getBody().get("type").asText(), null, null)));
+        call(PATCH, "/api/user/food/to-delete/mark/" + id, null, annaToken);
+        responses.add(call(GET, "/api/admin/food/get-all-to-delete?size=100", null, adminToken));
+
+        assertThat(responses).allSatisfy(response -> {
+            assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+            assertThat(response.getBody().toString()).contains("\"kcal\"").doesNotContain("addedBy", anna);
+        });
+    }
+
+    private String authorOf(long foodId) {
+        return jdbc.queryForObject("select added_by from foods where id = ?", String.class, foodId);
+    }
+
     private ResponseEntity<JsonNode> changePassword(String current, String next, String token) {
         return call(POST, "/api/user/account/change-password", Map.of("currentPassword", current, "newPassword", next), token);
     }
@@ -445,7 +471,7 @@ class ApiTest extends IntegrationTest {
         var created = call(POST, "/api/user/food/create", food("jOGURT", 60), annaToken);
         assertStatus(created, 201);
         assertThat(created.getBody().get("name").asText()).isEqualTo("Jogurt");
-        assertThat(created.getBody().get("addedBy").asText()).isEqualTo(anna);
+        assertThat(authorOf(created.getBody().get("id").asLong())).isEqualTo(anna);
 
         var loaded = call(GET, "/api/user/food/get/" + id(created), null, bartekToken);
         assertStatus(loaded, 200);
